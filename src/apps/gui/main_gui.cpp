@@ -20,12 +20,15 @@
 #include "gui/map/render/map_render_utils.h"
 #include "gui/map/render/map_sat_render_utils.h"
 #include "gui/map/route/map_route_utils.h"
+#include "gui/map/route/map_route_service.h"
 #include "gui/map/search/map_search_utils.h"
 #include "gui/map/search/map_search_ui_utils.h"
 #include "gui/map/osm/map_tile_utils.h"
 #include "gui/nfz/nfz_hit_test_utils.h"
 #include "gui/geo/osm_projection.h"
 #include "gui/path/path_builder.h"
+#include "gui/path/path_model_utils.h"
+#include "gui/map/osm/map_viewport_utils.h"
 #include "gui/layout/geometry/quad_panel_layout.h"
 #include "gui/core/runtime/rf_mode_utils.h"
 #include "gui/core/state/signal_snapshot.h"
@@ -98,6 +101,7 @@
 #include <fstream>
 #include <limits>
 #include <mutex>
+#include <memory>
 #include <set>
 #include <string>
 #include <thread>
@@ -118,7 +122,6 @@ extern "C" {
 
 namespace {
 
-static double compute_dynamic_segment_cap_m(double vmax_mps);
 
 struct ControlElementAppearanceOverride {
   bool enabled = false;
@@ -426,7 +429,7 @@ public:
     // Prewarm adaptive path-cap profile at GUI startup so later checks are immediate.
     {
       std::lock_guard<std::mutex> lk(g_ctrl_mtx);
-      (void)compute_dynamic_segment_cap_m(g_ctrl.path_vmax_kmh / 3.6);
+      (void)path_dynamic_segment_cap_m(g_ctrl.path_vmax_kmh / 3.6);
     }
 
     auto now = std::chrono::steady_clock::now();
@@ -457,6 +460,7 @@ public:
             [this](QNetworkReply *reply) { this->onTileReply(reply); });
 
     route_net_ = new QNetworkAccessManager(this);
+    route_service_ = std::make_unique<MapRouteService>(route_net_);
     connect(route_net_, &QNetworkAccessManager::finished, this,
             [this](QNetworkReply *reply) { this->onRouteReply(reply); });
 
@@ -725,8 +729,9 @@ public:
       return false;
     }
 
-    double ref_lat = g_receiver_valid ? g_receiver_lat_deg : 25.0330;
-    double ref_lon = g_receiver_valid ? g_receiver_lon_deg : 121.5654;
+    double ref_lat = 25.0330;
+    double ref_lon = 121.5654;
+    (void)receiver_state_get(&ref_lat, &ref_lon);
     double out_lat = 0.0;
     double out_lon = 0.0;
     if (!nfz_find_nearest_zone_center(dji_nfz_mgr_->get_zones(), ref_lat,
@@ -818,9 +823,8 @@ public:
     preview_polyline_.clear();
     preview_route_key_.clear();
     plan_status_.clear();
-    route_prefetch_pending_.clear();
-    route_prefetch_cache_.clear();
-    route_prefetch_order_.clear();
+    if (route_service_)
+      route_service_->clear();
     show_search_return_ = false;
 
     scale_ruler_enabled_ = false;
@@ -988,9 +992,7 @@ private:
     selected_h_m_ = 0.0;
     has_selected_llh_ = true;
 
-    g_receiver_lat_deg = selected_lat_deg_;
-    g_receiver_lon_deg = selected_lon_deg_;
-    g_receiver_valid = 1;
+    receiver_state_set(selected_lat_deg_, selected_lon_deg_);
 
     {
       std::lock_guard<std::mutex> lk(g_ctrl_mtx);
@@ -1074,12 +1076,10 @@ private:
   QSize map_panel_static_bg_size_;
   QNetworkAccessManager *tile_net_ = nullptr;
   QNetworkAccessManager *route_net_ = nullptr;
+  std::unique_ptr<MapRouteService> route_service_;
   std::unordered_map<QString, QPixmap> tile_cache_;
   std::vector<QString> tile_cache_order_;
   std::set<QString> tile_pending_;
-  std::unordered_map<QString, std::vector<LonLat>> route_prefetch_cache_;
-  std::set<QString> route_prefetch_pending_;
-  std::vector<QString> route_prefetch_order_;
     std::chrono::steady_clock::time_point last_route_prefetch_tp_{};
     double last_route_prefetch_end_lat_deg_ =
       std::numeric_limits<double>::quiet_NaN();
@@ -1302,9 +1302,7 @@ private:
     selected_lon_deg_ = lon_deg;
     selected_h_m_ = h_m;
     has_selected_llh_ = true;
-    g_receiver_lat_deg = selected_lat_deg_;
-    g_receiver_lon_deg = selected_lon_deg_;
-    g_receiver_valid = 1;
+    receiver_state_set(selected_lat_deg_, selected_lon_deg_);
 
     {
       std::lock_guard<std::mutex> lk(g_ctrl_mtx);
@@ -1424,9 +1422,7 @@ public:
     const double snapped_lon = wrap_lon_deg(selected_lon_deg_);
     const auto now = std::chrono::steady_clock::now();
 
-    g_receiver_lat_deg = selected_lat_deg_;
-    g_receiver_lon_deg = snapped_lon;
-    g_receiver_valid = 1;
+    receiver_state_set(selected_lat_deg_, snapped_lon);
 
     receiver_anim_valid_ = true;
     receiver_anim_lat_deg_ = selected_lat_deg_;

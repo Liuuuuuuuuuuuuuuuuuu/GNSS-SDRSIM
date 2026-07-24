@@ -121,7 +121,7 @@ struct WaterfallState {
 static bool handle_control_click(int x, int y, int win_width, int win_height) {
   return control_logic_handle_click(
       x, y, win_width, win_height, &g_ctrl, &g_ctrl_mtx, &g_gui_start_req,
-      &g_gui_stop_req, &g_gui_exit_req, &g_runtime_abort);
+      &g_gui_stop_req, &g_gui_exit_req);
 }
 
 static bool control_value_text_for_field(int field_id, char *out,

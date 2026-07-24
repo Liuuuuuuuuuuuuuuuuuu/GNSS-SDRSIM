@@ -32,15 +32,15 @@ endif
 GUI_SRC_DIRS := $(shell find gui -type d)
 INCLUDE_DIRS := $(shell find include -type d 2>/dev/null)
 GUI_CPP_SRCS := $(shell find gui -type f -name '*.cpp')
-COMMON_SRCS = src/apps/cli/main.c src/core/globals.c src/core/bch.c src/nav/navbits.c src/core/channel.c src/nav/rinex.c src/nav/rinex_catalog.c src/nav/orbits.c src/geo/coord.c src/geo/path.c src/nav/iono.c src/runtime/gnss_rx.c \
-			 src/runtime/usrp_wrapper.cpp src/runtime/rid_rx.cpp src/runtime/wifi_rid_rx.c src/runtime/ble_rid_rx.c src/apps/gui/main_gui.cpp cuda/cuda_runtime_info.c $(GUI_CPP_SRCS)
+COMMON_SRCS = src/apps/cli/main.c src/core/globals.c src/core/runtime_state.c src/core/bch.c src/nav/navbits.c src/core/channel.c src/nav/rinex.c src/nav/rinex_catalog.c src/nav/orbits.c src/geo/coord.c src/geo/path.c src/nav/iono.c src/runtime/gnss_rx.c \
+			 src/runtime/usrp_wrapper.cpp src/runtime/rid_rx.cpp src/runtime/rid_runtime_utils.c src/runtime/wifi_rid_rx.c src/runtime/ble_rid_rx.c src/apps/gui/main_gui.cpp cuda/cuda_runtime_info.c $(GUI_CPP_SRCS)
 COMMON_OBJS = $(addprefix $(OBJ_DIR)/,$(COMMON_SRCS))
 COMMON_OBJS := $(COMMON_OBJS:.c=.o)
 COMMON_OBJS := $(COMMON_OBJS:.cpp=.o)
 DEPS := $(COMMON_OBJS:.o=.d)
 
 CFLAGS = -I. $(addprefix -I,$(INCLUDE_DIRS)) $(addprefix -I,$(GUI_SRC_DIRS)) -O3 -march=native -ffast-math -Wall -Wextra -fopenmp -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -fPIC -ffunction-sections -fdata-sections -MMD -MP
-CXXFLAGS = $(CFLAGS) -std=c++14 $(QT_CFLAGS)
+CXXFLAGS = $(CFLAGS) -std=c++17 $(QT_CFLAGS)
 NVCCFLAGS_BASE = -O3 --use_fast_math -Xptxas -O3 -Xcompiler "-O3 -fopenmp -fPIC" -I. $(addprefix -I,$(INCLUDE_DIRS))
 
 CUDA_PATH ?= $(patsubst %/bin/nvcc,%,$(NVCC))
@@ -53,7 +53,7 @@ CUDA_LIB_DIR ?= $(firstword $(foreach d,$(CUDA_LIB_CANDIDATES),$(if $(wildcard $
 ifeq ($(strip $(CUDA_LIB_DIR)),)
 CUDA_LIB_DIR := /usr/lib/x86_64-linux-gnu
 endif
-LIBS = -L$(CUDA_LIB_DIR) -Wl,-rpath,$(CUDA_LIB_DIR) -Wl,--gc-sections -lm -luhd -lboost_system -lcudart -pthread $(QT_LIBS)
+LIBS = -L$(CUDA_LIB_DIR) -Wl,-rpath,$(CUDA_LIB_DIR) -Wl,--gc-sections -lm -luhd -lcudart -pthread $(QT_LIBS)
 
 include cuda/cuda_targets.mk
 
@@ -76,8 +76,9 @@ SUPPORT_CHECK_SCRIPT = scripts/build/check-gpu-series-support.sh
 GNSS_LAUNCHER = gnss-sim
 
 .PHONY: all release rebuild all-gpu-binaries check-gpu-series-support print-gencode-fat clean \
-	cuda-smoke cuda-doctor cuda-heal package-deb package-appimage
-	run-wifi-auto install-desktop-icon
+	cuda-smoke cuda-doctor cuda-heal package-deb package-appimage \
+	run-wifi-auto install-desktop-icon test-path-model test-rid-runtime \
+	test-global-state test-sanitize source-check
 
 SUPPORTED_GPU_BIN_NAMES =
 ifneq ($(HAS_SM_61),)
@@ -123,17 +124,18 @@ check-deps:
 	\
 	echo "[check-deps] Qt (Widgets/Network) ..."; \
 	if [ -z "$(QT_LIBS)" ]; then \
-		echo "  MISSING: Qt dev headers  (install: sudo apt install qtbase5-dev qtbase5-dev-tools)"; ok=0; \
+		echo "  MISSING: Qt dev headers  (install: sudo apt install qt6-base-dev qt6-base-dev-tools)"; ok=0; \
 	fi; \
 	\
-	echo "[check-deps] libuhd ..."; \
-	if ! pkg-config --exists uhd 2>/dev/null && ! ldconfig -p 2>/dev/null | grep -q libuhd; then \
+	echo "[check-deps] libuhd development files ..."; \
+	if [ ! -f /usr/include/uhd/usrp/multi_usrp.hpp ] || \
+	   [ ! -e /usr/lib/x86_64-linux-gnu/libuhd.so ]; then \
 		echo "  MISSING: libuhd  (install: sudo apt install libuhd-dev)"; ok=0; \
 	fi; \
 	\
-	echo "[check-deps] libboost_system ..."; \
-	if ! ldconfig -p 2>/dev/null | grep -q libboost_system; then \
-		echo "  MISSING: libboost_system  (install: sudo apt install libboost-system-dev)"; ok=0; \
+	echo "[check-deps] BlueZ development files ..."; \
+	if [ ! -f /usr/include/bluetooth/bluetooth.h ]; then \
+		echo "  MISSING: BlueZ headers  (install: sudo apt install libbluetooth-dev)"; ok=0; \
 	fi; \
 	\
 	echo "[check-deps] libcudart ..."; \
@@ -229,6 +231,52 @@ cuda-heal:
 	echo "[heal] Verifying by running doctor..."; \
 	$(MAKE) --no-print-directory cuda-doctor
 
+test-path-model:
+	@mkdir -p $(OBJ_DIR)/tests
+	$(CXX) $(CXXFLAGS) \
+		scripts/tests/path_model_utils_test.cpp \
+		gui/path/path_model_utils.cpp gui/map/osm/map_viewport_utils.cpp \
+		gui/map/route/map_route_utils.cpp \
+		gui/geo/geo_io.cpp gui/geo/osm_projection.cpp \
+		-o $(OBJ_DIR)/tests/path_model_utils_test $(QT_LIBS)
+	@$(OBJ_DIR)/tests/path_model_utils_test
+
+test-rid-runtime:
+	@mkdir -p $(OBJ_DIR)/tests
+	$(CC) $(CFLAGS) scripts/tests/rid_runtime_utils_test.c \
+		src/runtime/rid_runtime_utils.c \
+		-o $(OBJ_DIR)/tests/rid_runtime_utils_test
+	@$(OBJ_DIR)/tests/rid_runtime_utils_test
+
+test-global-state:
+	@mkdir -p $(OBJ_DIR)/tests
+	$(CC) $(CFLAGS) scripts/tests/global_state_test.c src/core/runtime_state.c \
+		-o $(OBJ_DIR)/tests/global_state_test -pthread
+	@$(OBJ_DIR)/tests/global_state_test
+
+test-sanitize:
+	@mkdir -p $(OBJ_DIR)/tests
+	$(CXX) -I. $(addprefix -I,$(INCLUDE_DIRS)) $(addprefix -I,$(GUI_SRC_DIRS)) \
+		-std=c++17 $(QT_CFLAGS) -O1 -g \
+		-fsanitize=address,undefined -fno-omit-frame-pointer \
+		scripts/tests/path_model_utils_test.cpp \
+		gui/path/path_model_utils.cpp gui/map/osm/map_viewport_utils.cpp \
+		gui/map/route/map_route_utils.cpp \
+		gui/geo/geo_io.cpp gui/geo/osm_projection.cpp \
+		-o $(OBJ_DIR)/tests/path_model_utils_sanitize $(QT_LIBS)
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+		$(OBJ_DIR)/tests/path_model_utils_sanitize
+	$(CC) -I. $(addprefix -I,$(INCLUDE_DIRS)) -O1 -g \
+		-fsanitize=address,undefined -fno-omit-frame-pointer \
+		scripts/tests/rid_runtime_utils_test.c \
+		src/runtime/rid_runtime_utils.c \
+		-o $(OBJ_DIR)/tests/rid_runtime_utils_sanitize
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+		$(OBJ_DIR)/tests/rid_runtime_utils_sanitize
+
+source-check:
+	@bash scripts/tests/checks/source_checks.sh
+
 $(OBJ_DIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
@@ -284,7 +332,7 @@ $(WIFI_RID_TSHARK_BRIDGE): src/bridges/wifi/wifi_rid_tshark_bridge.cpp | $(BIN_D
 	$(CXX) -O2 -Wall -Wextra -std=c++14 -o $@ $<
 
 $(BLE_RID_BRIDGE): src/bridges/ble/ble_rid_bridge.cpp | $(BIN_DIR)
-	$(CXX) -O2 -Wall -Wextra -std=c++14 -o $@ $< -lbluetooth
+	$(CXX) -O2 -Wall -Wextra -std=c++17 -o $@ $< -lbluetooth
 
 $(GNSS_SPLASH_BIN): src/apps/tools/gnss_loading_splash.cpp | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $< $(QT_LIBS)

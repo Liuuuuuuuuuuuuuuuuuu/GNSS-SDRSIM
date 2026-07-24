@@ -1,4 +1,5 @@
 #include "wifi_rid_rx.h"
+#include "rid_runtime_utils.h"
 
 #include <errno.h>
 #include <dirent.h>
@@ -121,7 +122,7 @@ static int detect_wifi_iface(char *out, size_t out_sz) {
 }
 
 static void try_auto_setup_monitor_iface(char *iface, size_t iface_sz) {
-    if (!iface || !iface[0]) return;
+    if (!iface || !rid_iface_name_valid(iface)) return;
     {
         size_t n = strlen(iface);
         if (n >= 3 && strcmp(iface + n - 3, "mon") == 0) {
@@ -141,7 +142,7 @@ static void try_auto_setup_monitor_iface(char *iface, size_t iface_sz) {
         if (strncmp(line, "export BDS_WIFI_RID_IFACE=", 26) == 0) {
             char *v = line + 26;
             v[strcspn(v, "\r\n")] = '\0';
-            if (v[0]) {
+            if (rid_iface_name_valid(v)) {
                 copy_cstr(iface, iface_sz, v);
             }
             break;
@@ -263,7 +264,11 @@ void wifi_rid_set_observer_pos(double lat_deg, double lon_deg) {
 static int wifi_rid_start_single_iface(const char *raw_iface, int interface_num,
                                         const char *role_override,
                                         const char *channels_override) {
-    if (!raw_iface || !raw_iface[0]) return -1;
+    if (!rid_iface_name_valid(raw_iface)) {
+        fprintf(stderr, "[wifi_rid] invalid interface name: %s\n",
+                raw_iface ? raw_iface : "(null)");
+        return -1;
+    }
     
     char iface_buf[128] = {0};
     copy_cstr(iface_buf, sizeof(iface_buf), raw_iface);
@@ -334,6 +339,10 @@ static int wifi_rid_start_single_iface(const char *raw_iface, int interface_num,
     const char *udp_port = getenv("BDS_WIFI_RID_UDP_PORT");
     if (!udp_port || !udp_port[0]) {
         udp_port = "39001";
+    }
+    if (!rid_udp_port_valid(udp_port)) {
+        fprintf(stderr, "[wifi_rid] invalid UDP port: %s\n", udp_port);
+        return -1;
     }
     const char *allow_ids = getenv("BDS_WIFI_RID_ALLOW_IDS");
     const int has_allow_ids = (allow_ids && allow_ids[0]);
@@ -498,6 +507,10 @@ int wifi_rid_start_from_env(void) {
     char iface_buf[128] = {0};
     const char *iface_env = getenv("BDS_WIFI_RID_IFACE");
     if (iface_env && iface_env[0]) {
+        if (!rid_iface_name_valid(iface_env)) {
+            fprintf(stderr, "[wifi_rid] invalid BDS_WIFI_RID_IFACE value\n");
+            return -1;
+        }
         copy_cstr(iface_buf, sizeof(iface_buf), iface_env);
     } else if (!detect_wifi_iface(iface_buf, sizeof(iface_buf))) {
         return 0; /* no Wi-Fi interface found */
@@ -581,6 +594,10 @@ int wifi_rid_start_from_env(void) {
     const char *udp_port = getenv("BDS_WIFI_RID_UDP_PORT");
     if (!udp_port || !udp_port[0]) {
         udp_port = "39001";
+    }
+    if (!rid_udp_port_valid(udp_port)) {
+        fprintf(stderr, "[wifi_rid] invalid UDP port: %s\n", udp_port);
+        return -1;
     }
     const char *allow_ids = getenv("BDS_WIFI_RID_ALLOW_IDS");
     const int has_allow_ids = (allow_ids && allow_ids[0]);

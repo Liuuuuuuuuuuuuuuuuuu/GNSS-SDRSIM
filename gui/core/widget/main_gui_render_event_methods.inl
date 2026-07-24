@@ -1018,15 +1018,19 @@ void MapWidget::paintEvent(QPaintEvent *event) {
             if (brg < 0.0) brg += 360.0;
             return brg;
           };
+          double receiver_lat = 0.0;
+          double receiver_lon = 0.0;
+          const bool receiver_valid =
+              receiver_state_get(&receiver_lat, &receiver_lon) != 0;
           for (const auto &t : snap) {
             double used_bearing = t.bearing_deg;
             double used_distance = t.distance_m;
             bool used_has_bearing = t.has_bearing;
             bool used_has_distance = t.has_distance;
-            if (t.has_geo && g_receiver_valid) {
-              used_distance = distance_m_approx(g_receiver_lat_deg, g_receiver_lon_deg,
+            if (t.has_geo && receiver_valid) {
+              used_distance = distance_m_approx(receiver_lat, receiver_lon,
                                                 t.drone_lat, t.drone_lon);
-              used_bearing = bearing_from_to_deg(g_receiver_lat_deg, g_receiver_lon_deg,
+              used_bearing = bearing_from_to_deg(receiver_lat, receiver_lon,
                                                  t.drone_lat, t.drone_lon);
               used_has_bearing = std::isfinite(used_bearing);
               used_has_distance = std::isfinite(used_distance) && used_distance > 0.0;

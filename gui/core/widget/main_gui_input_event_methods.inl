@@ -453,7 +453,7 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
         std::lock_guard<std::mutex> lk(g_ctrl_mtx);
         g_ctrl.running_ui = false;
       }
-      g_runtime_abort = 1;
+      runtime_abort_request();
       g_gui_reset_waterfall_req.fetch_add(1);
       g_gui_stop_req.fetch_add(1);
       osm_bg_needs_redraw_ = true;
@@ -498,11 +498,17 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
         update(osm_panel_rect_);
         return;
       }
-      if (!(receiver_anim_valid_ || (g_receiver_valid != 0))) {
+      double raw_receiver_lat = 0.0;
+      double raw_receiver_lon = 0.0;
+      const bool raw_receiver_valid =
+          receiver_state_get(&raw_receiver_lat, &raw_receiver_lon) != 0;
+      if (!(receiver_anim_valid_ || raw_receiver_valid)) {
         return;
       }
-      const double now_lat = receiver_anim_valid_ ? receiver_anim_lat_deg_ : g_receiver_lat_deg;
-      const double now_lon = receiver_anim_valid_ ? receiver_anim_lon_deg_ : g_receiver_lon_deg;
+      const double now_lat =
+          receiver_anim_valid_ ? receiver_anim_lat_deg_ : raw_receiver_lat;
+      const double now_lon =
+          receiver_anim_valid_ ? receiver_anim_lon_deg_ : raw_receiver_lon;
       if (now_lat < -90.0 || now_lat > 90.0 || now_lon < -180.0 || now_lon > 180.0) {
         return;
       }
@@ -883,7 +889,7 @@ void MapWidget::closeEvent(QCloseEvent *event) {
     std::lock_guard<std::mutex> lk(g_ctrl_mtx);
     g_ctrl.running_ui = false;
   }
-  g_runtime_abort = 1;
+  runtime_abort_request();
   g_gui_reset_waterfall_req.fetch_add(1);
   g_gui_stop_req.fetch_add(1);
   g_gui_exit_req.fetch_add(1);

@@ -108,9 +108,7 @@ void MapWidget::sync_receiver_marker_to_selected_llh() {
   const double snapped_lon = wrap_lon_deg(selected_lon_deg_);
   const auto now = std::chrono::steady_clock::now();
 
-  g_receiver_lat_deg = selected_lat_deg_;
-  g_receiver_lon_deg = snapped_lon;
-  g_receiver_valid = 1;
+  receiver_state_set(selected_lat_deg_, snapped_lon);
 
   receiver_anim_valid_ = true;
   receiver_anim_lat_deg_ = selected_lat_deg_;

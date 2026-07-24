@@ -1,4 +1,6 @@
 #include "gui/control/panel/control_logic.h"
+
+extern "C" void runtime_abort_request(void);
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -62,8 +64,8 @@ static inline void reset_crossbow_gate_state(GuiControlState *ctrl) {
 
 bool control_logic_handle_click(int x, int y, int win_width, int win_height, GuiControlState *ctrl, std::mutex *ctrl_mtx,
                                 std::atomic<uint32_t> *start_req, std::atomic<uint32_t> *stop_req,
-                                std::atomic<uint32_t> *exit_req, volatile int *runtime_abort) {
-    if (!ctrl || !ctrl_mtx || !start_req || !stop_req || !exit_req || !runtime_abort) return false;
+                                std::atomic<uint32_t> *exit_req) {
+    if (!ctrl || !ctrl_mtx || !start_req || !stop_req || !exit_req) return false;
 
     std::lock_guard<std::mutex> lk(*ctrl_mtx);
 
@@ -82,7 +84,7 @@ bool control_logic_handle_click(int x, int y, int win_width, int win_height, Gui
         if (ctrl->running_ui) {
             // Runtime EXIT should be immediate: request stop + exit together.
             ctrl->running_ui = false;
-            *runtime_abort = 1;
+            runtime_abort_request();
             stop_req->fetch_add(1);
             exit_req->fetch_add(1);
             return true;

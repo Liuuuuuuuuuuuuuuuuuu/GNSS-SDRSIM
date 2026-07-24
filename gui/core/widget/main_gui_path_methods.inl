@@ -3,203 +3,6 @@
 // Parsed standalone by editor diagnostics, it can emit false errors.
 #else
 
-static double detect_mem_total_gb() {
-  FILE *fp = std::fopen("/proc/meminfo", "r");
-  if (!fp)
-    return 8.0;
-
-  char key[64] = {0};
-  long kb = 0;
-  char unit[16] = {0};
-  double gb = 8.0;
-  while (std::fscanf(fp, "%63s %ld %15s", key, &kb, unit) == 3) {
-    if (std::strcmp(key, "MemTotal:") == 0) {
-      gb = (double)kb / (1024.0 * 1024.0);
-      break;
-    }
-  }
-  std::fclose(fp);
-  return gb;
-}
-
-struct DynamicSegmentCapProfile {
-  bool ready = false;
-  int tier = 0;
-  double sample_budget = 220000.0;
-  double hard_cap_m = 40000.0;
-};
-
-static std::once_flag g_dynamic_cap_once;
-static DynamicSegmentCapProfile g_dynamic_cap_profile;
-
-static void init_dynamic_segment_cap_profile_once() {
-  const unsigned cores_raw = std::thread::hardware_concurrency();
-  const unsigned cores = (cores_raw == 0) ? 4 : cores_raw;
-  const double mem_gb = detect_mem_total_gb();
-
-  int tier = 0; // 0=low,1=mid,2=high,3=ultra
-  if (cores >= 16 && mem_gb >= 32.0) {
-    tier = 3;
-  } else if (cores >= 12 && mem_gb >= 16.0) {
-    tier = 2;
-  } else if (cores >= 8 && mem_gb >= 8.0) {
-    tier = 1;
-  }
-
-  static const double kSampleBudgetByTier[4] = {
-      220000.0, 380000.0, 650000.0, 1000000.0};
-  static const double kHardCapByTierM[4] = {
-      40000.0, 70000.0, 120000.0, 180000.0};
-
-  g_dynamic_cap_profile.ready = true;
-  g_dynamic_cap_profile.tier = tier;
-  g_dynamic_cap_profile.sample_budget = kSampleBudgetByTier[tier];
-  g_dynamic_cap_profile.hard_cap_m = kHardCapByTierM[tier];
-}
-
-static const DynamicSegmentCapProfile &get_dynamic_segment_cap_profile() {
-  std::call_once(g_dynamic_cap_once, init_dynamic_segment_cap_profile_once);
-  return g_dynamic_cap_profile;
-}
-
-// Adaptive segment cap: choose a tier by machine resources and turn it into
-// a distance budget using current path speed and PATH_UPDATE_HZ.
-static double compute_dynamic_segment_cap_m(double vmax_mps) {
-  const DynamicSegmentCapProfile &profile = get_dynamic_segment_cap_profile();
-
-  const double v_eff = clamp_double(vmax_mps, 5.0, 80.0);
-  const double by_samples = (profile.sample_budget / PATH_UPDATE_HZ) * v_eff;
-  const double cap_m = std::min(by_samples, profile.hard_cap_m);
-
-  return clamp_double(cap_m, 15000.0, 220000.0);
-}
-
-static constexpr int kMaxRouteCacheEntries = 320;
-static constexpr int kMaxRoutePrefetchPending = 4;
-
-static void project_point_to_distance_cap(double lat0_deg, double lon0_deg,
-                                          double lat1_deg, double lon1_deg,
-                                          double cap_m, double *out_lat_deg,
-                                          double *out_lon_deg) {
-  if (!out_lat_deg || !out_lon_deg) {
-    return;
-  }
-
-  const double lat0 = lat0_deg * M_PI / 180.0;
-  const double lon0 = lon0_deg * M_PI / 180.0;
-  const double lat1 = lat1_deg * M_PI / 180.0;
-  const double lon1 = lon1_deg * M_PI / 180.0;
-
-  const double dlon = lon1 - lon0;
-  const double y = std::sin(dlon) * std::cos(lat1);
-  const double x = std::cos(lat0) * std::sin(lat1) -
-                   std::sin(lat0) * std::cos(lat1) * std::cos(dlon);
-  const double bearing = std::atan2(y, x);
-
-  const double earth_r_m = 6371000.0;
-  const double ang = std::max(0.0, cap_m) / earth_r_m;
-
-  const double sin_lat0 = std::sin(lat0);
-  const double cos_lat0 = std::cos(lat0);
-  const double sin_ang = std::sin(ang);
-  const double cos_ang = std::cos(ang);
-
-  const double lat2 = std::asin(sin_lat0 * cos_ang +
-                                cos_lat0 * sin_ang * std::cos(bearing));
-  const double lon2 =
-      lon0 + std::atan2(std::sin(bearing) * sin_ang * cos_lat0,
-                        cos_ang - sin_lat0 * std::sin(lat2));
-
-  *out_lat_deg = lat2 * 180.0 / M_PI;
-  *out_lon_deg = wrap_lon_deg(lon2 * 180.0 / M_PI);
-}
-
-static double preview_polyline_length_m(const std::vector<LonLat> &polyline) {
-  if (polyline.size() < 2)
-    return 0.0;
-  double total_m = 0.0;
-  for (size_t i = 1; i < polyline.size(); ++i) {
-    total_m += distance_m_approx(polyline[i - 1].lat, polyline[i - 1].lon,
-                                 polyline[i].lat, polyline[i].lon);
-  }
-  return total_m;
-}
-
-static LonLat interpolate_lonlat(const LonLat &a, const LonLat &b, double t) {
-  const double tt = clamp_double(t, 0.0, 1.0);
-  const double dlon = wrap_lon_delta_deg(b.lon - a.lon);
-  LonLat out{};
-  out.lat = a.lat + (b.lat - a.lat) * tt;
-  out.lon = wrap_lon_deg(a.lon + dlon * tt);
-  return out;
-}
-
-static bool split_polyline_by_cap(const std::vector<LonLat> &polyline,
-                                  double cap_m,
-                                  std::vector<std::vector<LonLat>> *chunks) {
-  if (!chunks)
-    return false;
-  chunks->clear();
-  if (polyline.size() < 2 || cap_m <= 1.0)
-    return false;
-
-  std::vector<LonLat> current;
-  current.reserve(polyline.size());
-  current.push_back(polyline.front());
-  double current_len_m = 0.0;
-
-  for (size_t i = 1; i < polyline.size(); ++i) {
-    LonLat seg_start = polyline[i - 1];
-    const LonLat seg_end = polyline[i];
-
-    while (true) {
-      const double edge_len_m =
-          distance_m_approx(seg_start.lat, seg_start.lon, seg_end.lat, seg_end.lon);
-      if (edge_len_m <= 0.01) {
-        if (current.empty() ||
-            distance_m_approx(current.back().lat, current.back().lon,
-                              seg_end.lat, seg_end.lon) > 0.01) {
-          current.push_back(seg_end);
-        }
-        break;
-      }
-
-      double remain_m = cap_m - current_len_m;
-      if (remain_m < 0.5) {
-        if (current.size() < 2)
-          return false;
-        chunks->push_back(current);
-        current.clear();
-        current.push_back(seg_start);
-        current_len_m = 0.0;
-        remain_m = cap_m;
-      }
-
-      if (edge_len_m <= remain_m + 1e-6) {
-        current.push_back(seg_end);
-        current_len_m += edge_len_m;
-        break;
-      }
-
-      const double t = remain_m / edge_len_m;
-      const LonLat cut = interpolate_lonlat(seg_start, seg_end, t);
-      current.push_back(cut);
-      if (current.size() < 2)
-        return false;
-      chunks->push_back(current);
-      current.clear();
-      current.push_back(cut);
-      current_len_m = 0.0;
-      seg_start = cut;
-    }
-  }
-
-  if (current.size() >= 2) {
-    chunks->push_back(current);
-  }
-  return !chunks->empty();
-}
-
 bool MapWidget::panel_point_to_llh(const QPoint &pos, double *lat_deg,
                                    double *lon_deg) const {
   if (!osm_panel_rect_.contains(pos))
@@ -220,21 +23,9 @@ bool MapWidget::panel_point_to_llh(const QPoint &pos, double *lat_deg,
 }
 
 void MapWidget::normalize_osm_center() {
-  if (osm_zoom_ < 0)
-    osm_zoom_ = 0;
-
-  const double world_size = 256.0 * (double)(1 << osm_zoom_);
-  if (world_size <= 0.0)
-    return;
-
-  while (osm_center_px_x_ < 0.0)
-    osm_center_px_x_ += world_size;
-  while (osm_center_px_x_ >= world_size)
-    osm_center_px_x_ -= world_size;
-  while (osm_center_px_y_ < 0.0)
-    osm_center_px_y_ += world_size;
-  while (osm_center_px_y_ >= world_size)
-    osm_center_px_y_ -= world_size;
+  osm_zoom_ = std::max(0, osm_zoom_);
+  (void)map_viewport_normalize_center(
+      osm_zoom_, &osm_center_px_x_, &osm_center_px_y_);
 }
 
 bool MapWidget::fit_paths_into_view() {
@@ -262,183 +53,44 @@ bool MapWidget::fit_paths_into_view() {
     return false;
   }
 
-  const int kMinFitZoom = 4;
-  const int kMaxFitZoom = 19;
-  const double avail_w = std::max(96.0, (double)osm_panel_rect_.width() * 0.90);
-  const double avail_h = std::max(72.0, (double)osm_panel_rect_.height() * 0.86);
-
-  auto calc_bounds = [&](int zoom, double *out_cx, double *out_cy,
-                         double *out_w, double *out_h) {
-    const double world = osm_world_size_for_zoom(zoom);
-    if (world <= 0.0) {
-      return false;
-    }
-
-    const double ref_lon = wrap_lon_deg(pts.front().lon);
-    const double ref_x = osm_lon_to_world_x(ref_lon, zoom);
-    const double ref_y = osm_lat_to_world_y(clamp_double(pts.front().lat, -85.0, 85.0), zoom);
-
-    double min_x = ref_x;
-    double max_x = ref_x;
-    double min_y = ref_y;
-    double max_y = ref_y;
-
-    for (const auto &p : pts) {
-      const double wx = osm_lon_to_world_x(wrap_lon_deg(p.lon), zoom);
-      double dx = wx - ref_x;
-      if (dx > world * 0.5) {
-        dx -= world;
-      } else if (dx < -world * 0.5) {
-        dx += world;
-      }
-      const double ux = ref_x + dx;
-      const double uy = osm_lat_to_world_y(clamp_double(p.lat, -85.0, 85.0), zoom);
-
-      min_x = std::min(min_x, ux);
-      max_x = std::max(max_x, ux);
-      min_y = std::min(min_y, uy);
-      max_y = std::max(max_y, uy);
-    }
-
-    *out_cx = (min_x + max_x) * 0.5;
-    *out_cy = (min_y + max_y) * 0.5;
-    *out_w = std::max(1.0, max_x - min_x);
-    *out_h = std::max(1.0, max_y - min_y);
-    return true;
-  };
-
-  int chosen_zoom = kMinFitZoom;
-  double chosen_cx = 0.0;
-  double chosen_cy = 0.0;
-  double span_w = 0.0;
-  double span_h = 0.0;
-  if (!calc_bounds(kMinFitZoom, &chosen_cx, &chosen_cy, &span_w, &span_h)) {
+  MapViewportFit fit;
+  if (!map_viewport_fit_points(
+          pts, osm_panel_rect_.width(), osm_panel_rect_.height(),
+          4, 19, 0.90, 0.86, &fit)) {
     return false;
   }
-
-  for (int z = kMaxFitZoom; z >= kMinFitZoom; --z) {
-    double cx = 0.0;
-    double cy = 0.0;
-    double w = 0.0;
-    double h = 0.0;
-    if (!calc_bounds(z, &cx, &cy, &w, &h)) {
-      continue;
-    }
-    if (w <= avail_w && h <= avail_h) {
-      chosen_zoom = z;
-      chosen_cx = cx;
-      chosen_cy = cy;
-      break;
-    }
-  }
-
-  osm_zoom_ = chosen_zoom;
-  osm_center_px_x_ = chosen_cx;
-  osm_center_px_y_ = chosen_cy;
-  normalize_osm_center();
+  osm_zoom_ = fit.zoom;
+  osm_center_px_x_ = fit.center_x;
+  osm_center_px_y_ = fit.center_y;
   return true;
 }
 
 void MapWidget::start_route_prefetch(double lat0, double lon0, double lat1,
                                      double lon1, bool prioritize_latest) {
-  if (!route_net_)
-    return;
-
-  QString key = map_route_cache_key(lat0, lon0, lat1, lon1);
-  if (route_prefetch_cache_.find(key) != route_prefetch_cache_.end())
-    return;
-  if (route_prefetch_pending_.find(key) != route_prefetch_pending_.end())
-    return;
-
-  if (prioritize_latest) {
-    const auto replies = route_net_->findChildren<QNetworkReply *>();
-    for (QNetworkReply *r : replies) {
-      if (!r)
-        continue;
-      const QString rk = r->property("route_key").toString();
-      if (!rk.isEmpty() && rk != key &&
-          route_prefetch_pending_.find(rk) != route_prefetch_pending_.end()) {
-        r->abort();
-        route_prefetch_pending_.erase(rk);
-      }
-    }
-  }
-
-  if ((int)route_prefetch_pending_.size() >= kMaxRoutePrefetchPending) {
-    if (prioritize_latest) {
-      const auto replies = route_net_->findChildren<QNetworkReply *>();
-      for (QNetworkReply *r : replies) {
-        if (!r)
-          continue;
-        const QString rk = r->property("route_key").toString();
-        if (!rk.isEmpty() && rk != key &&
-            route_prefetch_pending_.find(rk) != route_prefetch_pending_.end()) {
-          r->abort();
-          route_prefetch_pending_.erase(rk);
-          break;
-        }
-      }
-    }
-    if ((int)route_prefetch_pending_.size() >= kMaxRoutePrefetchPending) {
-      return;
-    }
-  }
-
-  QString url = map_route_osrm_url(lat0, lon0, lat1, lon1);
-
-  QNetworkRequest req{QUrl(url)};
-  req.setRawHeader("User-Agent", "gnss-sim-map-gui/1.0");
-  req.setAttribute(QNetworkRequest::HttpPipeliningAllowedAttribute, true);
-  req.setPriority(prioritize_latest ? QNetworkRequest::HighPriority
-                                    : QNetworkRequest::NormalPriority);
-
-  QNetworkReply *reply = route_net_->get(req);
-  reply->setProperty("route_key", key);
-  route_prefetch_pending_.insert(key);
+  if (route_service_)
+    (void)route_service_->request(lat0, lon0, lat1, lon1,
+                                  prioritize_latest);
 }
 
 void MapWidget::onRouteReply(QNetworkReply *reply) {
   if (!reply)
     return;
 
-  QString key = reply->property("route_key").toString();
-  bool route_ready = false;
-  if (!key.isEmpty()) {
-    route_prefetch_pending_.erase(key);
-    if (reply->error() == QNetworkReply::NoError) {
-      std::vector<LonLat> polyline;
-      if (map_route_parse_osrm_geojson(reply->readAll(), &polyline)) {
-        route_prefetch_cache_[key] = std::move(polyline);
-        route_prefetch_order_.push_back(key);
-        map_route_trim_cache(route_prefetch_cache_, route_prefetch_order_,
-                 kMaxRouteCacheEntries);
-        route_ready = true;
-      }
+  const MapRouteReplyResult result =
+      route_service_ ? route_service_->consume_reply(reply)
+                     : MapRouteReplyResult{};
+  if (!result.key.isEmpty() && result.key == preview_route_key_) {
+    if (result.ready && result.polyline.size() >= 2) {
+      preview_mode_ = PATH_MODE_PLAN;
+      preview_polyline_ = result.polyline;
+      has_preview_segment_ = true;
+      preview_plan_route_ready_ = true;
+      plan_status_ = tr_text("path.road_ready").toStdString();
+    } else {
+      preview_plan_route_ready_ = false;
+      plan_status_ = tr_text("path.road_failed").toStdString();
     }
-
-    if (key == preview_route_key_) {
-      if (route_ready) {
-        auto it = route_prefetch_cache_.find(key);
-        if (it != route_prefetch_cache_.end() && it->second.size() >= 2) {
-          double vmax_mps = 20.0;
-          {
-            std::lock_guard<std::mutex> lk(g_ctrl_mtx);
-            vmax_mps = g_ctrl.path_vmax_kmh / 3.6;
-          }
-          const double route_len_m = preview_polyline_length_m(it->second);
-          preview_mode_ = PATH_MODE_PLAN;
-          preview_polyline_ = it->second;
-          has_preview_segment_ = true;
-          preview_plan_route_ready_ = true;
-          (void)route_len_m;
-          plan_status_ = tr_text("path.road_ready").toStdString();
-        }
-      } else {
-        preview_plan_route_ready_ = false;
-        plan_status_ = tr_text("path.road_failed").toStdString();
-      }
-      update(osm_panel_rect_);
-    }
+    update(osm_panel_rect_);
   }
 
   reply->deleteLater();
@@ -455,11 +107,13 @@ bool MapWidget::get_current_plan_anchor(double *lat_deg, double *lon_deg) {
     return true;
   }
 
-  if (g_receiver_valid) {
+  double receiver_lat = 0.0;
+  double receiver_lon = 0.0;
+  if (receiver_state_get(&receiver_lat, &receiver_lon)) {
     if (lat_deg)
-      *lat_deg = g_receiver_lat_deg;
+      *lat_deg = receiver_lat;
     if (lon_deg)
-      *lon_deg = g_receiver_lon_deg;
+      *lon_deg = receiver_lon;
     return true;
   }
 
@@ -515,7 +169,7 @@ void MapWidget::set_preview_target(const QPoint &pos, int mode) {
     std::lock_guard<std::mutex> lk(g_ctrl_mtx);
     vmax_mps = g_ctrl.path_vmax_kmh / 3.6;
   }
-  const double max_segment_m = compute_dynamic_segment_cap_m(vmax_mps);
+  const double max_segment_m = path_dynamic_segment_cap_m(vmax_mps);
   (void)max_segment_m;
 
   if (mode == PATH_MODE_LINE) {
@@ -530,12 +184,11 @@ void MapWidget::set_preview_target(const QPoint &pos, int mode) {
 
   QString key = map_route_cache_key(slat, slon, lat, lon);
   preview_route_key_ = key;
-  auto it = route_prefetch_cache_.find(key);
-  if (it != route_prefetch_cache_.end() && it->second.size() >= 2) {
-    preview_polyline_ = it->second;
+  if (route_service_ &&
+      route_service_->find_cached(key, &preview_polyline_)) {
     has_preview_segment_ = true;
     preview_plan_route_ready_ = true;
-    const double route_len_m = preview_polyline_length_m(preview_polyline_);
+    const double route_len_m = path_polyline_length_m(preview_polyline_);
     (void)route_len_m;
     plan_status_ = tr_text("path.road_ready_cached").toStdString();
     return;
@@ -545,7 +198,7 @@ void MapWidget::set_preview_target(const QPoint &pos, int mode) {
   has_preview_segment_ = true;
 
   const bool already_pending =
-      route_prefetch_pending_.find(key) != route_prefetch_pending_.end();
+      route_service_ && route_service_->is_pending(key);
 
   if (!already_pending) {
     // Show an immediate straight fallback while async smart-route is loading.
@@ -654,11 +307,11 @@ void MapWidget::confirm_preview_segment() {
     vmax_mps = g_ctrl.path_vmax_kmh / 3.6;
     accel_mps2 = g_ctrl.path_accel_mps2;
   }
-  const double max_segment_m = compute_dynamic_segment_cap_m(vmax_mps);
+  const double max_segment_m = path_dynamic_segment_cap_m(vmax_mps);
   const double chunk_target_m = std::max(2000.0, max_segment_m);
 
   if (preview_mode_ == PATH_MODE_PLAN && preview_polyline_.size() >= 2) {
-    segment_dist_m = preview_polyline_length_m(preview_polyline_);
+    segment_dist_m = path_polyline_length_m(preview_polyline_);
   }
 
   // In PLAN mode, never fallback to synchronous route fetch here.
@@ -680,7 +333,7 @@ void MapWidget::confirm_preview_segment() {
     }
 
     std::vector<std::vector<LonLat>> chunks;
-    if (!split_polyline_by_cap(source_polyline, chunk_target_m, &chunks)) {
+    if (!path_split_polyline_by_cap(source_polyline, chunk_target_m, &chunks)) {
       plan_status_ = tr_text("path.build_failed").toStdString();
       return;
     }
@@ -899,19 +552,6 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
         QPoint selected_px;
         if (lonlat_to_osm_screen(selected_lat_deg_, selected_lon_deg_, panel,
                                  &selected_px)) {
-          auto bearing_deg = [](double lat0_deg, double lon0_deg,
-                                double lat1_deg, double lon1_deg) {
-            const double lat0 = lat0_deg * M_PI / 180.0;
-            const double lat1 = lat1_deg * M_PI / 180.0;
-            const double dlon = (lon1_deg - lon0_deg) * M_PI / 180.0;
-            const double y = std::sin(dlon) * std::cos(lat1);
-            const double x = std::cos(lat0) * std::sin(lat1) -
-                             std::sin(lat0) * std::cos(lat1) * std::cos(dlon);
-            double brg = std::atan2(y, x) * 180.0 / M_PI;
-            while (brg < 0.0) brg += 360.0;
-            while (brg >= 360.0) brg -= 360.0;
-            return brg;
-          };
           const double to_zero_bearing =
               bearing_deg(selected_lat_deg_, selected_lon_deg_, 0.0, 0.0);
           const double axis_rad = (to_zero_bearing - 90.0) * M_PI / 180.0;
@@ -1057,11 +697,15 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
   osm_in.preview_start_lon_deg = preview_start_lon_deg_;
   osm_in.preview_end_lat_deg = preview_end_lat_deg_;
   osm_in.preview_end_lon_deg = preview_end_lon_deg_;
-    osm_in.receiver_valid = receiver_anim_valid_ || (g_receiver_valid != 0);
-    osm_in.receiver_lat_deg =
-      receiver_anim_valid_ ? receiver_anim_lat_deg_ : g_receiver_lat_deg;
-    osm_in.receiver_lon_deg =
-      receiver_anim_valid_ ? receiver_anim_lon_deg_ : g_receiver_lon_deg;
+  double raw_receiver_lat = 0.0;
+  double raw_receiver_lon = 0.0;
+  const bool raw_receiver_valid =
+      receiver_state_get(&raw_receiver_lat, &raw_receiver_lon) != 0;
+  osm_in.receiver_valid = receiver_anim_valid_ || raw_receiver_valid;
+  osm_in.receiver_lat_deg =
+      receiver_anim_valid_ ? receiver_anim_lat_deg_ : raw_receiver_lat;
+  osm_in.receiver_lon_deg =
+      receiver_anim_valid_ ? receiver_anim_lon_deg_ : raw_receiver_lon;
   osm_in.running_ui = running_ui;
   osm_in.jam_selected = jam_selected;
   osm_in.can_undo = can_undo;
@@ -1421,20 +1065,6 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
                                     osm_zoom_);
         crossbow_far_fetch_done_ = true;
       }
-
-      auto bearing_deg = [](double lat0_deg, double lon0_deg,
-                            double lat1_deg, double lon1_deg) {
-        const double lat0 = lat0_deg * M_PI / 180.0;
-        const double lat1 = lat1_deg * M_PI / 180.0;
-        const double dlon = (lon1_deg - lon0_deg) * M_PI / 180.0;
-        const double y = std::sin(dlon) * std::cos(lat1);
-        const double x = std::cos(lat0) * std::sin(lat1) -
-                         std::sin(lat0) * std::cos(lat1) * std::cos(dlon);
-        double brg = std::atan2(y, x) * 180.0 / M_PI;
-        while (brg < 0.0) brg += 360.0;
-        while (brg >= 360.0) brg -= 360.0;
-        return brg;
-      };
 
       bool has_forward_bearing = false;
       double forward_bearing_deg = 0.0;

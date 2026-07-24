@@ -17,8 +17,7 @@ bool control_logic_handle_click(int x,
                                 std::mutex *ctrl_mtx,
                                 std::atomic<uint32_t> *start_req,
                                 std::atomic<uint32_t> *stop_req,
-                                std::atomic<uint32_t> *exit_req,
-                                volatile int *runtime_abort);
+                                std::atomic<uint32_t> *exit_req);
 
 bool control_logic_value_text_for_field(int field_id,
                                         char *out,

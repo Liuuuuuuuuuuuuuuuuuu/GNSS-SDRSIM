@@ -1,4 +1,5 @@
 #include "ble_rid_rx.h"
+#include "rid_runtime_utils.h"
 
 #include <errno.h>
 #include <signal.h>
@@ -118,6 +119,11 @@ int ble_rid_start_from_env(void)
 
     const char *hci_env = getenv("BDS_BLE_RID_HCI");
     if (hci_env && hci_env[0]) {
+        if (!rid_hci_name_valid(hci_env)) {
+            fprintf(stderr, "[ble_rid] invalid BDS_BLE_RID_HCI value: %s\n",
+                    hci_env);
+            return -1;
+        }
         copy_cstr(hci_buf, sizeof(hci_buf), hci_env);
     } else if (!detect_hci_dev(hci_buf, sizeof(hci_buf))) {
         return 0; /* no HCI device found */
@@ -154,6 +160,10 @@ int ble_rid_start_from_env(void)
     }
     if (!udp_port || !udp_port[0]) {
         udp_port = "39001";
+    }
+    if (!rid_udp_port_valid(udp_port)) {
+        fprintf(stderr, "[ble_rid] invalid UDP port: %s\n", udp_port);
+        return -1;
     }
 
     /* Build optional observer lat/lon string arguments */

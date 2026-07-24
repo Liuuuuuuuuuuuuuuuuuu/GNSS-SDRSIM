@@ -2,16 +2,25 @@
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)"
-if [ -d "$SCRIPT_DIR/@BIN_DIR@" ]; then
+BIN_DIR="@BIN_DIR@"
+case "$BIN_DIR" in
+  /*) BIN_PATH="$BIN_DIR" ;;
+  *) BIN_PATH="" ;;
+esac
+if [ -n "$BIN_PATH" ]; then
   ROOT_DIR="$SCRIPT_DIR"
-elif [ -d "$SCRIPT_DIR/../@BIN_DIR@" ]; then
+elif [ -d "$SCRIPT_DIR/$BIN_DIR" ]; then
+  ROOT_DIR="$SCRIPT_DIR"
+elif [ -d "$SCRIPT_DIR/../$BIN_DIR" ]; then
   ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 else
   ROOT_DIR="$SCRIPT_DIR"
 fi
-BIN_DIR="@BIN_DIR@"
+if [ -z "$BIN_PATH" ]; then
+  BIN_PATH="$ROOT_DIR/$BIN_DIR"
+fi
 REBUILD_SCRIPT="@REBUILD_SCRIPT@"
-FAT_BIN="$ROOT_DIR/$BIN_DIR/gnss-sim-fat"
+FAT_BIN="$BIN_PATH/gnss-sim-fat"
 
 RUNTIME_LIB_DIRS=""
 if [ -d "$ROOT_DIR/lib" ]; then
@@ -302,12 +311,12 @@ if [ -x "$FAT_BIN" ]; then
 fi
 
 for bin in gnss-sim-modern gnss-sim-ada gnss-sim-ampere gnss-sim-turing gnss-sim-blackwell gnss-sim-pascal; do
-  if [ -x "$ROOT_DIR/$BIN_DIR/$bin" ]; then
+  if [ -x "$BIN_PATH/$bin" ]; then
     echo "[launcher] Using fallback $bin (compute_cap=${gpu_cc:-unknown})" >&2
-    exec "$ROOT_DIR/$BIN_DIR/$bin" "$@"
+    exec "$BIN_PATH/$bin" "$@"
   fi
 done
 
-echo "[launcher] No runnable gnss-sim binary found under $ROOT_DIR/$BIN_DIR." >&2
+echo "[launcher] No runnable gnss-sim binary found under $BIN_PATH." >&2
 print_rebuild_hint
 exit 2

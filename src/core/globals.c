@@ -33,15 +33,9 @@ double g_t_tx = 0.0;
 
 /* Enable/disable ionospheric delay model */
 int g_enable_iono = 1;
-volatile int g_runtime_abort = 0;
-
 /* PRN mask currently selected for active signal generation */
 int g_active_prn_mask[MAX_SAT] = {0};
 
-/* Receiver position for GUI display */
-double g_receiver_lat_deg = 0.0;
-double g_receiver_lon_deg = 0.0;
-int g_receiver_valid = 0;
 double g_bds_if_offset_hz = RF_MIXED_BDS_IF_OFFSET_HZ;
 double g_gps_if_offset_hz = RF_MIXED_GPS_IF_OFFSET_HZ;
 

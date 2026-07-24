@@ -7,15 +7,14 @@ void MapWidget::update_receiver_animation(std::chrono::steady_clock::time_point 
   if (moved)
     *moved = false;
 
-  const bool raw_valid = (g_receiver_valid != 0);
+  double raw_lat = 0.0;
+  double raw_lon = 0.0;
+  const bool raw_valid = receiver_state_get(&raw_lat, &raw_lon) != 0;
   if (!raw_valid) {
     receiver_anim_valid_ = false;
     receiver_anim_last_tp_ = now;
     return;
   }
-
-  const double raw_lat = g_receiver_lat_deg;
-  const double raw_lon = g_receiver_lon_deg;
 
   auto wrap_lon = [](double lon) {
     while (lon < -180.0)
@@ -150,6 +149,10 @@ void MapWidget::onTick() {
   // and enters 10~15m does backend signal path switch to JAM.
   // UI selection stays in crossbow mode.
   if (running_ui && dji_detect_mgr_) {
+    double receiver_lat = 0.0;
+    double receiver_lon = 0.0;
+    const bool receiver_valid =
+        receiver_state_get(&receiver_lat, &receiver_lon) != 0;
     double nearest_hostile_m = -1.0;
     double nearest_speed_mps = -1.0;
     bool nearest_has_speed = false;
@@ -159,8 +162,8 @@ void MapWidget::onTick() {
         continue;
       }
       double eval_distance_m = -1.0;
-      if (t.has_geo && g_receiver_valid) {
-        eval_distance_m = distance_m_approx(g_receiver_lat_deg, g_receiver_lon_deg,
+      if (t.has_geo && receiver_valid) {
+        eval_distance_m = distance_m_approx(receiver_lat, receiver_lon,
                                             t.drone_lat, t.drone_lon);
       } else if (t.has_distance) {
         eval_distance_m = t.distance_m;
@@ -510,11 +513,15 @@ void MapWidget::onTick() {
 void MapWidget::draw_map_panel(QPainter &p, const QRect &map_rect) {
   if (map_rect.width() <= 0 || map_rect.height() <= 0)
     return;
-  const bool receiver_valid = receiver_anim_valid_ || (g_receiver_valid != 0);
+  double raw_receiver_lat = 0.0;
+  double raw_receiver_lon = 0.0;
+  const bool raw_receiver_valid =
+      receiver_state_get(&raw_receiver_lat, &raw_receiver_lon) != 0;
+  const bool receiver_valid = receiver_anim_valid_ || raw_receiver_valid;
   const double receiver_lat = receiver_anim_valid_ ? receiver_anim_lat_deg_
-                                                   : g_receiver_lat_deg;
+                                                   : raw_receiver_lat;
   const double receiver_lon = receiver_anim_valid_ ? receiver_anim_lon_deg_
-                                                   : g_receiver_lon_deg;
+                                                   : raw_receiver_lon;
 
   if (map_panel_static_bg_.isNull() || map_panel_static_bg_size_ != map_rect.size()) {
     map_panel_static_bg_size_ = map_rect.size();

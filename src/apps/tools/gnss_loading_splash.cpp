@@ -13,6 +13,7 @@
 #include <QTcpSocket>
 #include <QTextStream>
 #include <QTimer>
+#include <QTimeZone>
 #include <QWidget>
 
 #include <algorithm>
@@ -669,7 +670,7 @@ private:
         std::reverse(files.begin(), files.end());
         if (files.isEmpty()) return QString();
 
-        const int cap = std::min(48, files.size());
+        const int cap = std::min(48, static_cast<int>(files.size()));
         for (int i = 0; i < cap; ++i) {
             const QString path = dir.filePath(files[i]);
             QFile f(path);
@@ -749,7 +750,8 @@ private:
     }
 
     static double gps_sow() {
-        const QDateTime gps_epoch(QDate(1980, 1, 6), QTime(0, 0), Qt::UTC);
+        const QDateTime gps_epoch(QDate(1980, 1, 6), QTime(0, 0),
+                                  QTimeZone::UTC);
         const QDateTime now = QDateTime::currentDateTimeUtc();
         const qint64 ms = gps_epoch.msecsTo(now);
         const double sec = static_cast<double>(ms) / 1000.0;

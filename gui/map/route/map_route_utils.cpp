@@ -46,7 +46,7 @@ bool map_route_parse_osrm_geojson(const QByteArray &body,
   constexpr int kMaxPreviewPoints = 320;
   int stride = 1;
   if (coords.size() > kMaxPreviewPoints) {
-    stride = std::max(1, coords.size() / kMaxPreviewPoints);
+    stride = std::max(1, static_cast<int>(coords.size()) / kMaxPreviewPoints);
   }
 
   std::vector<LonLat> out;

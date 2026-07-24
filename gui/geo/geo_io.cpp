@@ -27,11 +27,26 @@ double distance_m_approx(double lat0_deg, double lon0_deg, double lat1_deg, doub
     double lat0 = lat0_deg * M_PI / 180.0;
     double lat1 = lat1_deg * M_PI / 180.0;
     double dlat = lat1 - lat0;
-    double dlon = (lon1_deg - lon0_deg) * M_PI / 180.0;
+    double dlon = wrap_lon_delta_deg(lon1_deg - lon0_deg) * M_PI / 180.0;
     double mean_lat = 0.5 * (lat0 + lat1);
     double x = dlon * std::cos(mean_lat) * 6371000.0;
     double y = dlat * 6371000.0;
     return std::sqrt(x * x + y * y);
+}
+
+double bearing_deg(double lat0_deg, double lon0_deg,
+                   double lat1_deg, double lon1_deg)
+{
+    const double lat0 = lat0_deg * M_PI / 180.0;
+    const double lat1 = lat1_deg * M_PI / 180.0;
+    const double dlon =
+        wrap_lon_delta_deg(lon1_deg - lon0_deg) * M_PI / 180.0;
+    const double y = std::sin(dlon) * std::cos(lat1);
+    const double x = std::cos(lat0) * std::sin(lat1) -
+                     std::sin(lat0) * std::cos(lat1) * std::cos(dlon);
+    double result = std::atan2(y, x) * 180.0 / M_PI;
+    if (result < 0.0) result += 360.0;
+    return result;
 }
 
 static uint32_t read_u32_be(const uint8_t *p)

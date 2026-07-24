@@ -28,6 +28,7 @@
 #include <limits.h>
 #include <termios.h>
 #include <sys/select.h>
+#include <stdatomic.h>
 
 /* 超時時間（秒）：室內無法定位，30 秒後允許手動點擊地圖設定位置 */
 #define GNSS_RX_TIMEOUT_SEC 30
@@ -36,19 +37,19 @@
 
 /* ---------- 模組內部狀態 ---------- */
 static pthread_t        g_rx_thread;
-static volatile int     g_rx_thread_started = 0;
-static volatile int     g_rx_cancel         = 0;
-static volatile int     g_rx_active         = 0;
+static atomic_int       g_rx_thread_started = 0;
+static atomic_int       g_rx_cancel         = 0;
+static atomic_int       g_rx_active         = 0;
 
 /* 定位結果（背景執行緒寫入，主迴圈讀取） */
-static volatile int     g_fix_ready         = 0;
-static volatile int     g_fix_consumed      = 0;
+static atomic_int       g_fix_ready         = 0;
+static atomic_int       g_fix_consumed      = 0;
 static double           g_fix_lat           = 0.0;
 static double           g_fix_lon           = 0.0;
 static double           g_fix_h             = 0.0;
 
 /* gnss-sdr 子行程 PID */
-static volatile pid_t   g_gnss_sdr_pid      = -1;
+static atomic_int       g_gnss_sdr_pid      = -1;
 
 /* ---------- GNSS-SDR 設定檔範本 ----------
  * 使用 GPS L1 C/A，UHD_Signal_Source 自動偵測 B210 USB 裝置。

@@ -101,11 +101,13 @@ extern int utc_gpst_diff;
 extern double g_t_tx;
 extern double g_target_cn0;
 extern int g_enable_iono;
-extern volatile int g_runtime_abort;
+int runtime_abort_requested(void);
+void runtime_abort_request(void);
+void runtime_abort_clear(void);
 extern int g_active_prn_mask[MAX_SAT];
-extern double g_receiver_lat_deg;
-extern double g_receiver_lon_deg;
-extern int g_receiver_valid;
+void receiver_state_set(double lat_deg, double lon_deg);
+void receiver_state_clear(void);
+int receiver_state_get(double *lat_deg, double *lon_deg);
 extern double g_bds_if_offset_hz;
 extern double g_gps_if_offset_hz;
 extern float g_gui_spectrum_db[GUI_SPECTRUM_BINS];
@@ -123,4 +125,3 @@ void gps_l1_ca_generate(int prn, uint8_t *dst);
 void init_prn_tables(void);
 
 #endif /* GLOBALS_H */
-

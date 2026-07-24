@@ -174,9 +174,9 @@ void MapWidget::draw_tutorial_overlay(QPainter &p, int win_width,
       snap_in.preview_start_lon_deg   = preview_start_lon_deg_;
       snap_in.preview_end_lat_deg     = preview_end_lat_deg_;
       snap_in.preview_end_lon_deg     = preview_end_lon_deg_;
-      snap_in.receiver_valid          = g_receiver_valid != 0;
-      snap_in.receiver_lat_deg        = g_receiver_lat_deg;
-      snap_in.receiver_lon_deg        = g_receiver_lon_deg;
+      snap_in.receiver_valid =
+          receiver_state_get(&snap_in.receiver_lat_deg,
+                             &snap_in.receiver_lon_deg) != 0;
       snap_in.running_ui              = false;
       snap_in.jam_selected            = jam_sel;
       snap_in.can_undo                = false;

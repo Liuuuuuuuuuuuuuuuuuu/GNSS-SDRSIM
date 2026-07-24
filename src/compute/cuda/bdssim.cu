@@ -53,6 +53,81 @@ static bool should_log_cuda_alloc_failure_once(void)
     return g_cuda_alloc_fault_latched.exchange(1) == 0;
 }
 
+static bool cuda_call_ok(cudaError_t status, const char *operation)
+{
+    if (status == cudaSuccess) return true;
+    fprintf(stderr, "[cuda][error] %s: %s\n",
+            operation ? operation : "CUDA operation",
+            cudaGetErrorString(status));
+    return false;
+}
+
+class CudaResourceScope {
+public:
+    CudaResourceScope() = default;
+    CudaResourceScope(const CudaResourceScope &) = delete;
+    CudaResourceScope &operator=(const CudaResourceScope &) = delete;
+
+    template <typename T>
+    void track_device(T **ptr) {
+        if (device_count_ < kMaxTracked)
+            device_[device_count_++] = reinterpret_cast<void **>(ptr);
+    }
+
+    template <typename T>
+    void track_pinned(T **ptr) {
+        if (pinned_count_ < kMaxTracked)
+            pinned_[pinned_count_++] = reinterpret_cast<void **>(ptr);
+    }
+
+    template <typename T>
+    void track_malloc(T **ptr) {
+        if (malloc_count_ < kMaxTracked)
+            malloc_[malloc_count_++] = reinterpret_cast<void **>(ptr);
+    }
+
+    void track_stream(cudaStream_t *stream) { stream_ = stream; }
+    void track_event(cudaEvent_t *event) { event_ = event; }
+
+    ~CudaResourceScope() {
+        if (event_ && *event_) {
+            cudaEventDestroy(*event_);
+            *event_ = NULL;
+        }
+        if (stream_ && *stream_) {
+            cudaStreamDestroy(*stream_);
+            *stream_ = NULL;
+        }
+        for (int i = device_count_ - 1; i >= 0; --i) {
+            if (*device_[i]) {
+                cudaFree(*device_[i]);
+                *device_[i] = NULL;
+            }
+        }
+        for (int i = pinned_count_ - 1; i >= 0; --i) {
+            if (*pinned_[i]) {
+                cudaFreeHost(*pinned_[i]);
+                *pinned_[i] = NULL;
+            }
+        }
+        for (int i = malloc_count_ - 1; i >= 0; --i) {
+            free(*malloc_[i]);
+            *malloc_[i] = NULL;
+        }
+    }
+
+private:
+    static constexpr int kMaxTracked = 8;
+    void **device_[kMaxTracked] = {};
+    void **pinned_[kMaxTracked] = {};
+    void **malloc_[kMaxTracked] = {};
+    int device_count_ = 0;
+    int pinned_count_ = 0;
+    int malloc_count_ = 0;
+    cudaStream_t *stream_ = nullptr;
+    cudaEvent_t *event_ = nullptr;
+};
+
 static void ensure_prn_tables_ready(void)
 {
     if (g_prn_tables_ready) return;
@@ -137,6 +212,15 @@ static void generate_interference_signal(const sim_config_t *cfg,
     int16_t *d_iq_out = NULL;
     jam_prn_state_t *d_jam_ch = NULL;
     float *d_spec_db = NULL;
+    cudaStream_t spec_stream = NULL;
+    cudaEvent_t spec_done_evt = NULL;
+    CudaResourceScope resources;
+    resources.track_malloc(&host_iq);
+    resources.track_device(&d_iq_out);
+    resources.track_device(&d_jam_ch);
+    resources.track_device(&d_spec_db);
+    resources.track_stream(&spec_stream);
+    resources.track_event(&spec_done_evt);
     if (!host_iq) {
         fputs("interference alloc error\n", stderr);
         return;
@@ -159,8 +243,14 @@ static void generate_interference_signal(const sim_config_t *cfg,
             local_gps_ca[p][i] = gps_prn_code[p][src] ? 1 : -1;
         }
     }
-    cudaMemcpyToSymbol(d_ca_wave, local_ca, sizeof(local_ca));
-    cudaMemcpyToSymbol(d_gps_ca_wave, local_gps_ca, sizeof(local_gps_ca));
+    if (!cuda_call_ok(cudaMemcpyToSymbol(d_ca_wave, local_ca, sizeof(local_ca)),
+                      "upload BDS PRN table") ||
+        !cuda_call_ok(cudaMemcpyToSymbol(d_gps_ca_wave, local_gps_ca,
+                                         sizeof(local_gps_ca)),
+                      "upload GPS PRN table")) {
+        free(host_iq);
+        return;
+    }
 
     enum { JAM_MAX_PRN = 95 };
     jam_prn_state_t jam_ch[JAM_MAX_PRN];
@@ -250,7 +340,6 @@ static void generate_interference_signal(const sim_config_t *cfg,
     }
 
     if (n_jam_ch <= 0) {
-        free(host_iq);
         return;
     }
 
@@ -266,14 +355,16 @@ static void generate_interference_signal(const sim_config_t *cfg,
                         "[cuda][hint] 已停用後續 GPU 分配嘗試以避免重複刷屏；請先修復 CUDA runtime/driver 後再重新啟動。\n",
                         cudaGetErrorString(efirst));
             }
-            if (d_spec_db) cudaFree(d_spec_db);
-            if (d_jam_ch)  cudaFree(d_jam_ch);
-            if (d_iq_out)  cudaFree(d_iq_out);
-            free(host_iq);
             return;
         }
     }
-    cudaMemcpy(d_jam_ch, jam_ch, (size_t)n_jam_ch * sizeof(jam_prn_state_t), cudaMemcpyHostToDevice);
+    if (!cuda_call_ok(
+            cudaMemcpy(d_jam_ch, jam_ch,
+                       (size_t)n_jam_ch * sizeof(jam_prn_state_t),
+                       cudaMemcpyHostToDevice),
+            "upload initial JAM channels")) {
+        return;
+    }
 
     uint64_t sample_count = 0;
     uint64_t jam_ms_index = 0;
@@ -285,18 +376,22 @@ static void generate_interference_signal(const sim_config_t *cfg,
     if (spec_fft > samp_per_ms) spec_fft = samp_per_ms;
     if (spec_fft < 64) spec_fft = 64;
 
-    cudaStream_t spec_stream;
-    cudaEvent_t spec_done_evt;
-    cudaStreamCreateWithFlags(&spec_stream, cudaStreamNonBlocking);
-    cudaEventCreateWithFlags(&spec_done_evt, cudaEventDisableTiming);
+    if (!cuda_call_ok(cudaStreamCreateWithFlags(&spec_stream,
+                                                 cudaStreamNonBlocking),
+                      "create JAM spectrum stream") ||
+        !cuda_call_ok(cudaEventCreateWithFlags(&spec_done_evt,
+                                                cudaEventDisableTiming),
+                      "create JAM spectrum event")) {
+        return;
+    }
     bool spec_inflight = false;
     int last_nav_bit_idx = -1;
 
     for (uint64_t ms = 0; ms < total_ms; ms += step_ms) {
-        if (g_runtime_abort) break;
+        if (runtime_abort_requested()) break;
 
         for (int step = 0; step < step_ms; ++step) {
-            if (g_runtime_abort) break;
+            if (runtime_abort_requested()) break;
 
             g_t_tx = start_bdt + sample_count / fs;
             int week = (int)(g_t_tx / 604800.0);
@@ -323,9 +418,8 @@ static void generate_interference_signal(const sim_config_t *cfg,
                 static_user_at(week, sow, &ref, &usr, NULL);
             }
 
-            g_receiver_lat_deg = usr.llh[0] * 180.0 / M_PI;
-            g_receiver_lon_deg = usr.llh[1] * 180.0 / M_PI;
-            g_receiver_valid = 1;
+            receiver_state_set(usr.llh[0] * 180.0 / M_PI,
+                               usr.llh[1] * 180.0 / M_PI);
 
             {
                 int threadsPerBlock = 256;
@@ -343,13 +437,27 @@ static void generate_interference_signal(const sim_config_t *cfg,
                 }
 
                 /* Keep phase/code phase continuous by advancing channel state every ms on host. */
-                cudaMemcpy(d_jam_ch, jam_ch,
-                           (size_t)n_jam_ch * sizeof(jam_prn_state_t),
-                           cudaMemcpyHostToDevice);
+                if (!cuda_call_ok(
+                        cudaMemcpy(d_jam_ch, jam_ch,
+                                   (size_t)n_jam_ch *
+                                       sizeof(jam_prn_state_t),
+                                   cudaMemcpyHostToDevice),
+                        "update JAM channels")) {
+                    runtime_abort_request();
+                    break;
+                }
 
                 gpu_generate_jam_prn_kernel<<<blocksPerGrid, threadsPerBlock>>>(
                     d_jam_ch, n_jam_ch, samp_per_ms, fs, d_iq_out);
-                cudaMemcpy(host_iq, d_iq_out, iq_bytes, cudaMemcpyDeviceToHost);
+                if (!cuda_call_ok(cudaGetLastError(),
+                                  "launch JAM synthesis kernel") ||
+                    !cuda_call_ok(
+                        cudaMemcpy(host_iq, d_iq_out, iq_bytes,
+                                   cudaMemcpyDeviceToHost),
+                        "download JAM IQ")) {
+                    runtime_abort_request();
+                    break;
+                }
 
                 for (int i = 0; i < n_jam_ch; ++i) {
                     const double carr_hz = (double)jam_ch[i].if_hz + (double)jam_ch[i].doppler_hz;
@@ -384,6 +492,9 @@ static void generate_interference_signal(const sim_config_t *cfg,
                     g_gui_spectrum_valid = 1;
                     pthread_mutex_unlock(&g_gui_spectrum_mtx);
                     spec_inflight = false;
+                } else if (q != cudaErrorNotReady) {
+                    cuda_call_ok(q, "query JAM spectrum event");
+                    spec_inflight = false;
                 }
             }
 
@@ -393,11 +504,18 @@ static void generate_interference_signal(const sim_config_t *cfg,
                 int blocksSpec = (GUI_SPECTRUM_BINS + threadsSpec - 1) / threadsSpec;
                 gpu_spectrum_bins_kernel<<<blocksSpec, threadsSpec, 0, spec_stream>>>(
                     d_iq_out, spec_fft, GUI_SPECTRUM_BINS, d_spec_db);
-                cudaMemcpyAsync(spec_host, d_spec_db,
-                                (size_t)GUI_SPECTRUM_BINS * sizeof(float),
-                                cudaMemcpyDeviceToHost, spec_stream);
-                cudaEventRecord(spec_done_evt, spec_stream);
-                spec_inflight = true;
+                const bool spec_ok =
+                    cuda_call_ok(cudaGetLastError(),
+                                 "launch JAM spectrum kernel") &&
+                    cuda_call_ok(
+                        cudaMemcpyAsync(
+                            spec_host, d_spec_db,
+                            (size_t)GUI_SPECTRUM_BINS * sizeof(float),
+                            cudaMemcpyDeviceToHost, spec_stream),
+                        "download JAM spectrum") &&
+                    cuda_call_ok(cudaEventRecord(spec_done_evt, spec_stream),
+                                 "record JAM spectrum event");
+                spec_inflight = spec_ok;
             }
 
             /* Update GUI monitoring buffers */
@@ -426,12 +544,6 @@ static void generate_interference_signal(const sim_config_t *cfg,
         }
     }
 
-    cudaEventDestroy(spec_done_evt);
-    cudaStreamDestroy(spec_stream);
-    if (d_spec_db) cudaFree(d_spec_db);
-    if (d_jam_ch) cudaFree(d_jam_ch);
-    if (d_iq_out) cudaFree(d_iq_out);
-    free(host_iq);
     g_sig_state.valid = false;
 }
 
@@ -1156,6 +1268,15 @@ void generate_signal(const sim_config_t *cfg)
     int16_t *d_iq_out = NULL;
     int16_t *host_iq = NULL;
     float *d_spec_db = NULL;
+    cudaStream_t spec_stream = NULL;
+    cudaEvent_t spec_done_evt = NULL;
+    CudaResourceScope resources;
+    resources.track_device(&d_channels);
+    resources.track_device(&d_iq_out);
+    resources.track_pinned(&host_iq);
+    resources.track_device(&d_spec_db);
+    resources.track_stream(&spec_stream);
+    resources.track_event(&spec_done_evt);
     size_t iq_bytes = (size_t)(2 * samp_per_ms) * sizeof(int16_t);
     {
         cudaError_t e1 = cudaMalloc((void**)&d_channels, MAX_CH * sizeof(channel_t));
@@ -1172,10 +1293,6 @@ void generate_signal(const sim_config_t *cfg)
                                 "[cuda][hint] 已停用後續 GPU 分配錯誤重複輸出，避免 console 被刷屏。\n",
                         cudaGetErrorString(efirst));
             }
-            if (d_spec_db)  cudaFree(d_spec_db);
-            if (host_iq)    cudaFreeHost(host_iq);
-            if (d_iq_out)   cudaFree(d_iq_out);
-            if (d_channels) cudaFree(d_channels);
             free_path(&path);
             return;
         }
@@ -1190,10 +1307,15 @@ void generate_signal(const sim_config_t *cfg)
     uint64_t spec_period_samples = (uint64_t)(fs / (double)GUI_SPEC_FPS + 0.5);
     if (spec_period_samples < (uint64_t)samp_per_ms) spec_period_samples = (uint64_t)samp_per_ms;
 
-    cudaStream_t spec_stream;
-    cudaEvent_t spec_done_evt;
-    cudaStreamCreateWithFlags(&spec_stream, cudaStreamNonBlocking);
-    cudaEventCreateWithFlags(&spec_done_evt, cudaEventDisableTiming);
+    if (!cuda_call_ok(cudaStreamCreateWithFlags(&spec_stream,
+                                                 cudaStreamNonBlocking),
+                      "create spectrum stream") ||
+        !cuda_call_ok(cudaEventCreateWithFlags(&spec_done_evt,
+                                                cudaEventDisableTiming),
+                      "create spectrum event")) {
+        free_path(&path);
+        return;
+    }
     bool spec_inflight = false;
 
     // 產生測距碼並送到 GPU 的 VRAM
@@ -1210,9 +1332,18 @@ void generate_signal(const sim_config_t *cfg)
             local_gps_ca[p][i] = gps_prn_code[p][src] ? 1 : -1;
         }
     }
-    cudaMemcpyToSymbol(d_ca_wave, local_ca, sizeof(local_ca));
-    cudaMemcpyToSymbol(d_gps_ca_wave, local_gps_ca, sizeof(local_gps_ca));
-    cudaMemcpyToSymbol(d_nh20_bits, nh20_bits, sizeof(nh20_bits));
+    if (!cuda_call_ok(cudaMemcpyToSymbol(d_ca_wave, local_ca,
+                                         sizeof(local_ca)),
+                      "upload BDS PRN table") ||
+        !cuda_call_ok(cudaMemcpyToSymbol(d_gps_ca_wave, local_gps_ca,
+                                         sizeof(local_gps_ca)),
+                      "upload GPS PRN table") ||
+        !cuda_call_ok(cudaMemcpyToSymbol(d_nh20_bits, nh20_bits,
+                                         sizeof(nh20_bits)),
+                      "upload NH20 table")) {
+        free_path(&path);
+        return;
+    }
     // =========================================================
 
     const int STEP_MS = cfg->step_ms;
@@ -1220,7 +1351,7 @@ void generate_signal(const sim_config_t *cfg)
     uint64_t sample_count = 0;
     for(uint64_t ms=0; ms<total_ms; ms+=STEP_MS)
     {
-        if (g_runtime_abort) break;
+        if (runtime_abort_requested()) break;
 
         g_t_tx = start_bdt + sample_count/fs;
         int week = (int)(g_t_tx/604800.0);
@@ -1287,9 +1418,8 @@ void generate_signal(const sim_config_t *cfg)
                                  cfg->gain,g_target_cn0,STEP_MS);
         }
 
-        g_receiver_lat_deg = usr.llh[0] * 180.0 / M_PI;
-        g_receiver_lon_deg = usr.llh[1] * 180.0 / M_PI;
-        g_receiver_valid = 1;
+        receiver_state_set(usr.llh[0] * 180.0 / M_PI,
+                           usr.llh[1] * 180.0 / M_PI);
 
         if(ms==0 && cfg->print_ch_info){
             for(int i=0;i<n_ch;++i){
@@ -1302,7 +1432,7 @@ void generate_signal(const sim_config_t *cfg)
 
         /* STEP_MS 次 1ms 取樣 */
         for(int step=0;step<STEP_MS;++step){
-            if (g_runtime_abort) break;
+            if (runtime_abort_requested()) break;
 
             g_t_tx = start_bdt + sample_count/fs;
             // (注意：這裡不需要 memset accI 和 accQ 了，因為 GPU 會直接寫入覆蓋數值)
@@ -1312,7 +1442,13 @@ void generate_signal(const sim_config_t *cfg)
             // =========================================================
             
             // 1. 將當前可見衛星的「最新狀態」搭高鐵送到 GPU
-            cudaMemcpy(d_channels, ch, n_ch * sizeof(channel_t), cudaMemcpyHostToDevice);
+            if (!cuda_call_ok(
+                    cudaMemcpy(d_channels, ch, n_ch * sizeof(channel_t),
+                               cudaMemcpyHostToDevice),
+                    "upload channel state")) {
+                runtime_abort_request();
+                break;
+            }
 
             // 2. 呼叫 GPU 核心 (瞬間召喚 5200 個執行緒平行運算)
             int threadsPerBlock = 256;
@@ -1322,7 +1458,15 @@ void generate_signal(const sim_config_t *cfg)
             );
 
             // 3. 單次拷貝 GPU 打包後的交錯 I/Q 到 Pinned Memory
-            cudaMemcpy(host_iq, d_iq_out, iq_bytes, cudaMemcpyDeviceToHost);
+            if (!cuda_call_ok(cudaGetLastError(),
+                              "launch GNSS synthesis kernel") ||
+                !cuda_call_ok(
+                    cudaMemcpy(host_iq, d_iq_out, iq_bytes,
+                               cudaMemcpyDeviceToHost),
+                    "download GNSS IQ")) {
+                runtime_abort_request();
+                break;
+            }
 
             spec_sample_acc += (uint64_t)samp_per_ms;
 
@@ -1357,6 +1501,9 @@ void generate_signal(const sim_config_t *cfg)
                     g_gui_spectrum_seq += 1;
                     pthread_mutex_unlock(&g_gui_spectrum_mtx);
                     spec_inflight = false;
+                } else if (q != cudaErrorNotReady) {
+                    cuda_call_ok(q, "query spectrum event");
+                    spec_inflight = false;
                 }
             }
 
@@ -1367,11 +1514,17 @@ void generate_signal(const sim_config_t *cfg)
                 gpu_spectrum_bins_kernel<<<blocksSpec, threadsSpec, 0, spec_stream>>>(
                     d_iq_out, spec_fft, spec_bins, d_spec_db
                 );
-                cudaMemcpyAsync(spec_host, d_spec_db,
-                                (size_t)spec_bins * sizeof(float),
-                                cudaMemcpyDeviceToHost, spec_stream);
-                cudaEventRecord(spec_done_evt, spec_stream);
-                spec_inflight = true;
+                const bool spec_ok =
+                    cuda_call_ok(cudaGetLastError(),
+                                 "launch spectrum kernel") &&
+                    cuda_call_ok(
+                        cudaMemcpyAsync(spec_host, d_spec_db,
+                                        (size_t)spec_bins * sizeof(float),
+                                        cudaMemcpyDeviceToHost, spec_stream),
+                        "download spectrum") &&
+                    cuda_call_ok(cudaEventRecord(spec_done_evt, spec_stream),
+                                 "record spectrum event");
+                spec_inflight = spec_ok;
             }
 
             // 4. CPU 大老闆只需做最簡單的工作：將衛星狀態手動「快轉」 1 毫秒
@@ -1433,19 +1586,11 @@ void generate_signal(const sim_config_t *cfg)
             usrp_send(host_iq, samp_per_ms);
         }
 
-        if (g_runtime_abort) break;
+        if (runtime_abort_requested()) break;
 
     }
 
-    cudaEventDestroy(spec_done_evt);
-    cudaStreamDestroy(spec_stream);
-
-    cudaFree(d_spec_db);
-    cudaFreeHost(host_iq);
-    cudaFree(d_iq_out);
-    cudaFree(d_channels);
-
-    if (g_runtime_abort) {
+    if (runtime_abort_requested()) {
         g_sig_state.valid = false;
         free_path(&path);
         return;

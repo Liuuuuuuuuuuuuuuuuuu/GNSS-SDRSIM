@@ -124,7 +124,7 @@ QString gui_i18n_text(GuiLanguage language, const char *key) {
     return zh ? QString::fromUtf8("CUDA 探測失敗，但嚴格檢查未啟用；將繼續執行。")
               : QString("CUDA runtime probe failed, but strict check is disabled. Continuing.");
   }
-  if (std::strcmp(key, "alert.path_queue_full_max5") == 0) {
+  if (std::strcmp(key, "alert.path_queue_full") == 0) {
     return zh ? QString::fromUtf8("路徑佇列已滿，新路徑已忽略。")
               : QString("Path queue is full. New path was ignored.");
   }

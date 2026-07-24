@@ -11,7 +11,7 @@ files
 *:Zone.Identifier
 
 # Build
-build/
+/build/
 dist/
 *.a
 *.so

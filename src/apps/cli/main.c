@@ -23,6 +23,7 @@
 #include <stdarg.h>
 #include <termios.h>
 #include <signal.h>
+#include <stdatomic.h>
 
 #include "bdssim.h"
 #include "timeconv.h"
@@ -70,12 +71,12 @@ static input_queue_t g_input_q = {
     .count = 0,
     .mtx = PTHREAD_MUTEX_INITIALIZER
 };
-static volatile int g_input_stop = 0;
-static volatile int g_input_eof = 0;
+static atomic_int g_input_stop = 0;
+static atomic_int g_input_eof = 0;
 static volatile sig_atomic_t g_term_signal = 0;
-static volatile int g_runtime_running = 0;
-static volatile int g_runtime_path_busy = 0;
-static volatile int g_runtime_path_queue_count = 0;
+static atomic_int g_runtime_running = 0;
+static atomic_int g_runtime_path_busy = 0;
+static atomic_int g_runtime_path_queue_count = 0;
 static queued_path_t g_path_queue[MAX_PATH_QUEUE] = {0};
 static int g_path_q_count = 0;
 static pthread_mutex_t g_path_q_mtx = PTHREAD_MUTEX_INITIALIZER;
@@ -138,12 +139,9 @@ static void restore_tty_on_exit(void)
 
 static void handle_termination_signal(int signo)
 {
+    /* Keep the handler async-signal-safe. The main loop performs all terminal
+       restoration and subsystem teardown after observing this flag. */
     g_term_signal = signo;
-    g_input_stop = 1;
-    g_input_eof = 1;
-    disable_immediate_stdin_mode();
-    reset_tty_visual_state();
-    tty_write_stdout("\n", 1);
 }
 
 static void install_signal_handlers(void)
@@ -225,7 +223,7 @@ static int process_input_line(const char *line)
 
     if (g_runtime_running && g_runtime_path_busy) {
         if (strcmp(line, "--stop") == 0) {
-            g_runtime_abort = 1;
+            runtime_abort_request();
             printf("\n[input] 已收到 STOP，正在中斷目前路徑段...\n");
             fflush(stdout);
         }
@@ -1201,7 +1199,7 @@ static void stop_and_reset_runtime_state(sim_config_t *cfg,
     g_runtime_running = 0;
     g_runtime_path_busy = 0;
     g_runtime_path_queue_count = 0;
-    g_runtime_abort = 0;
+    runtime_abort_clear();
     clear_queued_paths();
     cleanup_runtime_path_files();
     map_gui_set_run_state(0);
@@ -1219,7 +1217,7 @@ static void stop_and_reset_runtime_state(sim_config_t *cfg,
     }
     if (print_ch_next_static) *print_ch_next_static = false;
 
-    g_receiver_valid = 0;
+    receiver_state_clear();
     pthread_mutex_lock(&g_gui_spectrum_mtx);
     g_gui_spectrum_valid = 0;
     g_gui_time_valid = 0;
@@ -1457,9 +1455,7 @@ int main(int argc, char *argv[])
                 cfg.llh[1] = crossbow_fixed_lon;
                 cfg.llh[2] = crossbow_fixed_h;
                 llh_set = true;
-                g_receiver_lat_deg = cfg.llh[0];
-                g_receiver_lon_deg = cfg.llh[1];
-                g_receiver_valid = 1;
+                receiver_state_set(cfg.llh[0], cfg.llh[1]);
                 wifi_rid_set_observer_pos(cfg.llh[0], cfg.llh[1]);
                 map_gui_set_selected_llh_centered(cfg.llh[0], cfg.llh[1], cfg.llh[2]);
                 fprintf(stderr, "[crossbow] 固定位置: %.6f°, %.6f° (高科)\n",
@@ -1469,14 +1465,12 @@ int main(int argc, char *argv[])
                 cfg.llh[1] = spoof_llh[1];
                 cfg.llh[2] = spoof_llh[2];
                 llh_set = true;
-                g_receiver_lat_deg = cfg.llh[0];
-                g_receiver_lon_deg = cfg.llh[1];
-                g_receiver_valid = 1;
+                receiver_state_set(cfg.llh[0], cfg.llh[1]);
                 wifi_rid_set_observer_pos(cfg.llh[0], cfg.llh[1]);
                 map_gui_set_selected_llh_centered(cfg.llh[0], cfg.llh[1], cfg.llh[2]);
             } else if (live_selection == 1) {
                 llh_set = false;
-                g_receiver_valid = 0;
+                receiver_state_clear();
             }
             last_standby_mode_selection = live_selection;
         }
@@ -1594,9 +1588,7 @@ int main(int argc, char *argv[])
                 spoof_llh[1] = picked_lon;
                 spoof_llh[2] = picked_h;
                 spoof_llh_set = true;
-                g_receiver_lat_deg = cfg.llh[0];
-                g_receiver_lon_deg = cfg.llh[1];
-                g_receiver_valid = 1;
+                receiver_state_set(cfg.llh[0], cfg.llh[1]);
                 wifi_rid_set_observer_pos(cfg.llh[0], cfg.llh[1]);
                 map_gui_set_selected_llh_centered(cfg.llh[0], cfg.llh[1], cfg.llh[2]);
                 printf("[spoof] 地圖點選立即更新 LLH: %.6f,%.6f,%.2f\n",
@@ -1606,9 +1598,7 @@ int main(int argc, char *argv[])
                 cfg.llh[1] = crossbow_fixed_lon;
                 cfg.llh[2] = crossbow_fixed_h;
                 llh_set = true;
-                g_receiver_lat_deg = cfg.llh[0];
-                g_receiver_lon_deg = cfg.llh[1];
-                g_receiver_valid = 1;
+                receiver_state_set(cfg.llh[0], cfg.llh[1]);
                 wifi_rid_set_observer_pos(cfg.llh[0], cfg.llh[1]);
                 map_gui_set_selected_llh_centered(cfg.llh[0], cfg.llh[1], cfg.llh[2]);
                 map_gui_push_alert(1, "__i18n__:alert.crossbow_fixed_location");
@@ -1630,9 +1620,7 @@ int main(int argc, char *argv[])
                     spoof_llh[1] = rx_lon;
                     spoof_llh[2] = rx_h;
                     spoof_llh_set = true;
-                    g_receiver_lat_deg = rx_lat;
-                    g_receiver_lon_deg = rx_lon;
-                    g_receiver_valid = 1;
+                    receiver_state_set(rx_lat, rx_lon);
                     wifi_rid_set_observer_pos(rx_lat, rx_lon);
                     map_gui_set_location_auto_zoom(rx_lat, rx_lon, rx_h);
                     char rx_msg[128];
@@ -1707,17 +1695,15 @@ int main(int argc, char *argv[])
                 llh_set = true;
             } else if (preview_cfg.interference_selection == 1) {
                 llh_set = false;
-                g_receiver_valid = 0;
+                receiver_state_clear();
             }
 
             map_gui_set_llh_ready((llh_set || !llh_required || jam_selected) ? 1 : 0);
             if (llh_set) {
-                g_receiver_lat_deg = cfg.llh[0];
-                g_receiver_lon_deg = cfg.llh[1];
-                g_receiver_valid = 1;
+                receiver_state_set(cfg.llh[0], cfg.llh[1]);
                 wifi_rid_set_observer_pos(cfg.llh[0], cfg.llh[1]);
             } else {
-                g_receiver_valid = 0;
+                receiver_state_clear();
             }
 
             /* Crossbow 固定位置由模式切換與每輪模式同步處理，不再沿用其他模式點位。 */
@@ -1793,9 +1779,7 @@ int main(int argc, char *argv[])
             }
 
             if (cfg.interference_selection == 2 && cmd.start && !launch_requested) {
-                if (g_receiver_valid) {
-                    cfg.llh[0] = g_receiver_lat_deg;
-                    cfg.llh[1] = g_receiver_lon_deg;
+                if (receiver_state_get(&cfg.llh[0], &cfg.llh[1])) {
                     llh_set = true;
                 }
                 if (!llh_set) {
@@ -1817,9 +1801,7 @@ int main(int argc, char *argv[])
             }
 
             if (cfg.interference_selection == 2) {
-                if (g_receiver_valid) {
-                    cfg.llh[0] = g_receiver_lat_deg;
-                    cfg.llh[1] = g_receiver_lon_deg;
+                if (receiver_state_get(&cfg.llh[0], &cfg.llh[1])) {
                     llh_set = true;
                 }
                 if (!llh_set) {
@@ -1975,7 +1957,7 @@ int main(int argc, char *argv[])
 
             print_start_summary(&cfg, next_bdt);
             reset_signal_engine_state();
-            g_runtime_abort = 0;
+            runtime_abort_clear();
 
             hold_llh[0] = cfg.llh[0];
             hold_llh[1] = cfg.llh[1];
@@ -2028,7 +2010,7 @@ int main(int argc, char *argv[])
                 print_pending_path_queue();
             } else {
                 fprintf(stderr, "[warn] 路徑佇列已滿 (%d)，已忽略: %s\n", MAX_PATH_QUEUE, cmd.path_file);
-                gui_report_alert(1, "__i18n__:alert.path_queue_full_max5");
+                gui_report_alert(1, "__i18n__:alert.path_queue_full");
             }
         }
 
@@ -2061,7 +2043,7 @@ int main(int argc, char *argv[])
             generate_signal(&run_cfg);
                  g_runtime_path_busy = 0;
 
-              if (g_runtime_abort) {
+              if (runtime_abort_requested()) {
                  stop_and_reset_runtime_state(&cfg, &llh_set, &running, &prompt_shown,
                                         &print_ch_next_static,
                                         &usrp_ready, &usrp_scheduled,
@@ -2102,7 +2084,7 @@ int main(int argc, char *argv[])
         g_enable_iono = run_cfg.iono_on ? 1 : 0;
 
         generate_signal(&run_cfg);
-        if (g_runtime_abort) {
+        if (runtime_abort_requested()) {
             stop_and_reset_runtime_state(&cfg, &llh_set, &running, &prompt_shown,
                                          &print_ch_next_static,
                                          &usrp_ready, &usrp_scheduled,

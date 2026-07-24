@@ -9,6 +9,7 @@
 #include "gui/core/runtime/rf_mode_utils.h"
 
 #include <QDateTime>
+#include <QTimeZone>
 #include <QFontMetrics>
 #include <QConicalGradient>
 #include <QLinearGradient>
@@ -48,7 +49,7 @@ static bool map_control_rnx_is_fresh_2h(const QString &rnx_name) {
 
   const QDate nav_date = QDate(year, 1, 1).addDays(doy - 1);
   if (!nav_date.isValid()) return true;
-  const QDateTime nav_time(nav_date, QTime(hour, 0, 0), Qt::UTC);
+  const QDateTime nav_time(nav_date, QTime(hour, 0, 0), QTimeZone::UTC);
   if (!nav_time.isValid()) return true;
 
   qint64 age_s = nav_time.secsTo(QDateTime::currentDateTimeUtc());
