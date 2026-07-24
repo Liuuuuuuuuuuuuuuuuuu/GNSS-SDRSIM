@@ -12,6 +12,9 @@ files
 
 # Build
 /build/
+.env
+.env.local
+.env.*.local
 dist/
 *.a
 *.so
