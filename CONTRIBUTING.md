@@ -44,6 +44,6 @@ and whether RF testing used a cable/attenuator or shielded enclosure.
 ## Licensing
 
 By submitting a contribution, you confirm that you have the right to submit
-it. A contribution is not accepted under an open-source license merely because
-the repository is publicly visible. The repository owner must explicitly
-approve any future project license or contributor license terms.
+it and agree that it is provided under the repository's MIT License. Do not
+submit third-party code, data, fonts or assets unless their license permits the
+intended use and the required attribution/license text is included.

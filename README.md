@@ -3,6 +3,11 @@
 以 CUDA 產生 GNSS 基頻訊號、透過 UHD/USRP 發射，並提供 Qt 地圖操作、
 軌跡規劃、GNSS 接收器輸入與 Wi-Fi/Bluetooth Remote ID 監看的研究工具。
 
+本專案延續自 MIT 授權的
+[BDS-SDRSIM](https://github.com/Liuuuuuuuuuuuuuuuuuu/BDS-SDRSIM)，
+由原有的北斗 B1I 基頻模擬核心擴充 CUDA、UHD/USRP、Qt GUI、GPS+BDS、
+地圖路徑、GNSS RX 與 Remote ID 功能。來源與保留聲明見 [NOTICE](NOTICE)。
+
 > [!WARNING]
 > 本專案能控制軟體無線電發射 RF 訊號。未經授權的 GNSS 模擬或干擾可能違法，
 > 也可能影響真實接收器。只可在有線注入、屏蔽箱／無響室，或已取得主管機關
@@ -160,11 +165,11 @@ scripts/         build、install、package、tests 與 launcher
 
 ## 授權與第三方內容
 
-本 repository 目前不是依 MIT、GPL 或其他 OSI 授權發布。除非另有書面授權，
-所有權利均保留；詳見 [LICENSE](LICENSE)。
+本專案依 [MIT License](LICENSE) 發布，並保留基礎專案的原始 MIT copyright
+與 permission notice。
 
 Qt、CUDA、UHD、BlueZ、OpenStreetMap 服務、Natural Earth 資料及 repository
-內其他第三方項目仍受各自條款約束，詳見
+內其他第三方項目不因本專案採 MIT 而被重新授權，仍受各自條款約束，詳見
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。在重新發布 binary、字型、
 地圖資料或套件前，必須個別確認再散布權。
 

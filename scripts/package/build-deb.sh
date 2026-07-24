@@ -22,7 +22,7 @@ rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR/DEBIAN" "$INSTALL_ROOT" "$STAGE_DIR/usr/bin" "$STAGE_DIR/usr/share/applications"
 
 for path in gnss-sim bin scripts assets data fonts BRDM ne_50m_land runtime_paths \
-  README.md LICENSE THIRD_PARTY_NOTICES.md SECURITY.md CONTRIBUTING.md docs; do
+  README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md SECURITY.md CONTRIBUTING.md docs; do
   if [[ -e "$ROOT_DIR/$path" ]]; then
     cp -a "$ROOT_DIR/$path" "$INSTALL_ROOT/"
   fi

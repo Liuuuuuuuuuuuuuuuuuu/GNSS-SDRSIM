@@ -4,6 +4,16 @@ GNSS-SDRSIM builds against or interoperates with third-party projects and
 services. Their names do not imply endorsement. Each item remains governed by
 its own license or terms.
 
+## Project foundation
+
+This project is derived in substantial part from
+[BDS-SDRSIM](https://github.com/Liuuuuuuuuuuuuuuuuuu/BDS-SDRSIM), an
+MIT-licensed BeiDou B1I baseband simulator. The original 2025 MIT copyright
+and permission notice are retained in `LICENSE`; project lineage is recorded
+in `NOTICE`.
+
+## Dependencies, data, and services
+
 | Component/service | Role | Upstream terms to review |
 |---|---|---|
 | NVIDIA CUDA Toolkit/runtime | GPU compilation and execution | NVIDIA CUDA Toolkit EULA |

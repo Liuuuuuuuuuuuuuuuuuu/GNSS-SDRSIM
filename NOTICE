@@ -1,0 +1,15 @@
+GNSS-SDRSIM project lineage and attribution
+============================================
+
+GNSS-SDRSIM is derived in substantial part from BDS-SDRSIM:
+
+  https://github.com/Liuuuuuuuuuuuuuuuuuu/BDS-SDRSIM
+
+BDS-SDRSIM is an MIT-licensed BeiDou B1I baseband simulator. Its original
+copyright and MIT permission notice are retained in the repository LICENSE.
+GNSS-SDRSIM extends that foundation with CUDA generation, UHD/USRP runtime,
+Qt GUI and map/path controls, GPS+BDS operation, GNSS receiver integration,
+Remote ID bridges, packaging, diagnostics, and automated tests.
+
+Files and data identified as third-party remain subject to their respective
+terms. See THIRD_PARTY_NOTICES.md.
