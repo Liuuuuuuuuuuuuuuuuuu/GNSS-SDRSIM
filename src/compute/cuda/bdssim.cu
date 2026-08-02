@@ -18,6 +18,7 @@ extern "C" {
 #include "navbits.h"
 #include "timeconv.h"
 #include "usrp_wrapper.h"
+#include "iq_recorder.h"
 #include "path.h"
 #include "iono.h"
 
@@ -538,6 +539,7 @@ static void generate_interference_signal(const sim_config_t *cfg,
             g_gui_spectrum_seq += 1;
             pthread_mutex_unlock(&g_gui_spectrum_mtx);
 
+            iq_recorder_write(host_iq, samp_per_ms);
             usrp_send(host_iq, samp_per_ms);
             sample_count += (uint64_t)samp_per_ms;
             jam_ms_index += 1;
@@ -1068,8 +1070,8 @@ static void update_channels_path(channel_t *ch,int n,
     double t_abs = u->week*604800.0 + u->sow;
     /* 第一輪：計算幾何與可視衛星數 */
     double rho[MAX_CH], rdot[MAX_CH], el[MAX_CH];
-    double rho2[MAX_CH], rdot2[MAX_CH], el2[MAX_CH];
-    double fd2[MAX_CH], cr2[MAX_CH];
+    double rho2[MAX_CH], el2[MAX_CH];
+    double fd_now[MAX_CH], cr_now[MAX_CH];
     double sat[MAX_CH][3], vsat[MAX_CH][3], los[MAX_CH][3];
     int n_vis_now = 0, n_vis_next = 0;
 
@@ -1108,10 +1110,10 @@ static void update_channels_path(channel_t *ch,int n,
         double sat2[3];
         if (ch[i].is_gps)
             compute_range_rate_gps(prn,gps_week_next,gps_sow_next,u_next,uvel_next,
-                                   sat2,NULL,&rho2[i],&rdot2[i],NULL);
+                                   sat2,NULL,&rho2[i],NULL,NULL);
         else
             compute_range_rate(prn,week2,sow2,u_next,uvel_next,
-                               sat2,NULL,&rho2[i],&rdot2[i],NULL);
+                               sat2,NULL,&rho2[i],NULL,NULL);
         double enu2[3]; ecef_to_enu(u_next,sat2,enu2);
         el2[i] = enu_elevation_deg(enu2);
         if(el2[i] >= 5.0) n_vis_next++;
@@ -1124,10 +1126,15 @@ static void update_channels_path(channel_t *ch,int n,
                                   sow2, iono_alpha, iono_beta,
                                   f_sig, F_B1I, NULL);
         }
-        double f_carrier = ch[i].is_gps ? F_GPS_L1 : F_B1I;
-        double if_offset = ch[i].is_gps ? g_gps_if_offset_hz : g_bds_if_offset_hz;
-        fd2[i] = if_offset - f_carrier*rdot2[i]/CLIGHT;
-        cr2[i] = CHIPRATE*(1.0 - rdot2[i]/CLIGHT);
+        /* Differentiate the complete corrected pseudorange.  Unlike the
+           analytic geometric rate this also carries satellite-clock and
+           enabled ionosphere changes into both carrier and code dynamics. */
+        const double pseudorange_rate = (rho2[i] - rho[i]) / dt;
+        const double f_carrier = ch[i].is_gps ? F_GPS_L1 : F_B1I;
+        const double if_offset = ch[i].is_gps ? g_gps_if_offset_hz : g_bds_if_offset_hz;
+        fd_now[i] = if_offset - f_carrier*pseudorange_rate/CLIGHT;
+        cr_now[i] = CHIPRATE*(1.0 - pseudorange_rate/CLIGHT);
+        rdot[i] = pseudorange_rate;
     }
 
     if(n_vis_now < 1) n_vis_now = 1;           /* avoid div-by-zero */
@@ -1135,16 +1142,20 @@ static void update_channels_path(channel_t *ch,int n,
 
     /* 第二輪：更新通道狀態 */
     for(int i=0;i<n;++i){
-        // channel_set_time(&ch[i], rho[i]);
+        channel_sync_navigation(&ch[i], rho[i], t_abs);
         update_channel_dynamics(&ch[i],rho[i],rdot[i],el[i],
                                 gain,target_cn0,n_vis_now,step_ms);
+        ch[i].pseudorange = rho[i];
+        ch[i].pseudorange_rate = rdot[i];
         if(el[i] < 5.0) ch[i].amp = 0.0;     /* below horizon → mute */
 
         double A2 = predict_next_amp(&ch[i], rho2[i], el2[i],
                                      gain,target_cn0,n_vis_next,step_ms);
         if(el2[i] < 5.0) A2 = 0.0;
-        ch[i].fd_dot = (fd2[i] - ch[i].fd) / dt;
-        ch[i].code_rate_dot = (cr2[i] - ch[i].code_rate) / dt;
+        ch[i].fd = fd_now[i];
+        ch[i].code_rate = cr_now[i];
+        ch[i].fd_dot = 0.0;
+        ch[i].code_rate_dot = 0.0;
         ch[i].amp_dot = (A2 - ch[i].amp) / dt;
     }
 }
@@ -1544,45 +1555,23 @@ void generate_signal(const sim_config_t *cfg)
 
                 while(ch[c].code_phase >= CUDA_CODE_LEN) {
                     ch[c].code_phase -= CUDA_CODE_LEN;
-                    if(++ch[c].ms_count == 20) {
-                        ch[c].ms_count = 0;
-                        if(++ch[c].bit_ptr == 300) {
-                            ch[c].bit_ptr = 0;
-                            ch[c].sf_id = ch[c].sf_id % 5 + 1;
-                            
-                            // 👇 新增：在指標歸零的完美瞬間，更新下一幀 6 秒的導航電文 👇
-                            ch[c].nav_sf_start += 6.0;
-                            if (ch[c].nav_sf_start >= 604800.0) {
-                                ch[c].nav_sf_start -= 604800.0;
-                            }
-                            
-                            // 推算當下的發射週數 (扣除約 0.07 秒的傳播延遲)
-                            int week_tx = (int)((g_t_tx - 0.07) / 604800.0);
-                            if (ch[c].is_gps) {
-                                double gps_sow_dummy = 0.0;
-                                bdt_to_gpst_week_sow(week_tx,
-                                                     (g_t_tx - 0.07) - (double)week_tx * 604800.0,
-                                                     &week_tx,
-                                                     &gps_sow_dummy);
-                            }
-                            
-                            // 呼叫函式生成新的 300 bits，並直接覆寫到 ch[c].nav_bits
-                            if (ch[c].is_gps) {
-                                get_subframe_bits_gps(ch[c].prn, ch[c].sf_id, week_tx,
-                                                      ch[c].nav_sf_start, 6.0, ch[c].nav_bits);
-                            } else {
-                                get_subframe_bits(ch[c].prn, ch[c].sf_id, week_tx,
-                                                  ch[c].nav_sf_start, 6.0, ch[c].nav_bits);
-                            }
-                        }                          
-                    }
                 }
+                while(ch[c].code_phase < 0.0)
+                    ch[c].code_phase += CUDA_CODE_LEN;
+
+                /* Advance the physical pseudorange and re-anchor NAV/TOW to
+                   this satellite's actual transmit time.  This replaces the
+                   former system-wide fixed 70 ms propagation assumption. */
+                ch[c].pseudorange += ch[c].pseudorange_rate * dt_1ms;
+                channel_sync_navigation(&ch[c], ch[c].pseudorange,
+                                        g_t_tx + dt_1ms);
             }
             // =========================================================
 
             sample_count += samp_per_ms;
             
             /* 直接將 RAM 裡的 I/Q 陣列送進 USRP 天線！ */
+            iq_recorder_write(host_iq, samp_per_ms);
             usrp_send(host_iq, samp_per_ms);
         }
 

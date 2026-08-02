@@ -29,7 +29,6 @@
 #define BDS_USRP_FS_HZ       20.8e6        /* Legacy/default sample rate (mixed profile) */
 
 /* RF profiles by signal mode */
-#define RF_FS_STEP_HZ            2.6e6
 #define RF_BDS_ONLY_CENTER_HZ    F_B1I
 #define RF_BDS_ONLY_MIN_FS_HZ    5.2e6
 #define RF_GPS_ONLY_CENTER_HZ    F_GPS_L1

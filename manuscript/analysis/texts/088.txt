@@ -1,0 +1,568 @@
+                                                          Communications_of_the_CCISA
+             Regular Paper
+                                                             Vol._32__No._2__May_2026
+
+
+
+
+    後量子無線安全協定之多演算法遷移研究：PQC-WPA3 之實作
+                與分析
+
+                           張詠翔 1、林煜博 2、叢傑 3、周憲政 4*
+                               1, 2, 3, 4
+                                          大同大學資訊工程學系
+               1
+                 u11106244@o365.ttu.edu.tw、2 u11106234@o365.ttu.edu.tw、
+                    3
+                      u11106248@o365.ttu.edu.tw、4chchou@gm.ttu.edu.tw
+摘要
+       隨著量子運算技術的快速發展，現行無線網路安全協定 WPA3 所依賴的傳統公鑰
+密碼體系 (ECDH 與 RSA/ECC 簽章) 正面臨被破解之嚴峻風險。本研究提出一套具備
+量子抗性之 WiFi 安全防護機制，並於 Linux 環境下實作包含憑證授權中心 (CA)、無
+線存取點 (AP) 及用戶端 (Client) 之端對端系統。
+     本研究之技術核心為「垂直解耦之多演算法架構」     。首先，在設備認證階段採用 ML-
+DSA-65 進行憑證簽署與雙向互認，建立量子抗性信任鏈；其次，在 SAE 握手階段結
+合 ML-KEM-768 與 X25519 進行混合密鑰交換；最後，於訊框保護 (PMF) 階段導入
+Falcon-512 簽章演算法。實驗結果揭示後量子密碼導入無線網路之「資源瓶頸轉移」現
+象，證實系統瓶頸已從 CPU 運算轉向網路傳輸與封包分片。儘管如此，本系統仍能在
+100ms 內完成安全連線建立 。針對通訊壅塞議題，本研究透過 Falcon-512 將簽章大幅
+縮減至 657 bytes，有效解決無線通道時間 (Airtime) 的消耗與封包分片問題 。
+    此外，Falcon-512 展現卓越驗證效率 (22,222.77 Ops/sec)，平均驗證耗時僅 0.0450
+ms 。研究證實，透過適配之多演算法部署架構，在確保量子安全性之餘，仍能滿足 WiFi
+環境對低延遲與高吞吐量之嚴苛要求。
+
+關鍵詞：PQC、WPA3、ML-DSA、ML-KEM、混合密鑰交換、Falcon-512
+
+
+
+
+*
+    通訊作者 (Corresponding author)
+
+                                          32
+                                                                  Communications_of_the_CCISA
+            Regular Paper
+                                                                     Vol._32__No._2__May_2026
+
+
+
+
+ Multi-Algorithm Migration for Post-Quantum Wireless Security
+
+       Protocols: Implementation and Analysis of PQC-WPA3
+
+             Yung-Hsiang Chang1, Yu-Bo Lin2, Jie Jie Tsung3, Hsien-Cheng Chou4*
+         1,2,3,4*
+                  Department of Computer Science and Engineering, Tatung University
+                 1
+                   u11106244@o365.ttu.edu.tw、2 u11106234@o365.ttu.edu.tw、
+                      3
+                        u11106248@o365.ttu.edu.tw、4*chchou@gm.ttu.edu.tw
+
+Abstract
+     With the rapid advancement of quantum computing technology, the traditional public-key
+cryptography (such as ECDH and RSA/ECC signatures) relied upon by the current WPA3
+wireless network security protocol faces a severe risk of being compromised. This study
+proposes a quantum-resistant WiFi security mechanism and implements an end-to-end system
+comprising a Certificate Authority (CA), an Access Point (AP), and a Client within a Linux
+environment.
+      The technical core of this study is a "vertically decoupled multi-algorithm architecture."
+First, in the device authentication phase, ML-DSA-65 is adopted for certificate signing and
+mutual authentication to establish a quantum-resistant chain of trust. Second, during the
+Simultaneous Authentication of Equals (SAE) handshake phase, a hybrid key exchange is
+performed by combining ML-KEM-768 and X25519. Finally, the Falcon-512 signature
+algorithm is introduced in the Protected Management Frames (PMF) phase.
+Experimental results reveal the phenomenon of "resource bottleneck shifting" when introducing
+post-quantum cryptography into wireless networks, confirming that the system bottleneck has
+shifted from CPU computation to network transmission and packet fragmentation. Nevertheless,
+the proposed system can still complete the establishment of a secure connection within 100
+milliseconds. Addressing the issue of communication congestion, this study significantly
+reduces the signature size to 657 bytes by utilizing Falcon-512, effectively resolving the
+consumption of wireless airtime and the problem of packet fragmentation. Furthermore, Falcon-
+512 demonstrates outstanding verification efficiency (22,222.77 Ops/sec), with an average
+verification time of only 0.0450 ms.
+     This study confirms that through an appropriately adapted multi-algorithm deployment
+architecture, it is possible to meet the stringent requirements for low latency and high
+throughput in WiFi environments while ensuring quantum security.
+
+Keywords: PQC, WPA3, ML-DSA, ML-KEM, Hybrid Key Exchange, Falcon-512
+
+                                              33
+                                                Communications_of_the_CCISA
+        Regular Paper
+                                                  Vol._32__No._2__May_2026
+
+
+
+
+壹、前言
+    隨著量子運算技術的突破性發展，其所帶來的運算能力遠超傳統電腦，對現行加密
+演算法構成重大威脅。特別是以 RSA、橢圓曲線密鑰交換 (ECDH) 為代表的公鑰密碼
+體系，皆可被 Shor 演算法於量子計算環境中快速破解，此意味著現行以此為基礎之通
+訊安全協定，包含無線網路所依賴的 Wi-Fi 保護存取 2 (Wi-Fi Protected Access 2,WPA2)
+與 WPA3,在未來數年內可能面臨潛在的安全危機。
+    為因應此威脅，美國國家標準與技術研究院 (National Institute of Standards and
+Technology, NIST) 自 2016 年起啟動 PQC 標準化計畫，最終選定 ML-KEM 作為關鍵
+密鑰交換標準以及 ML-DSA 與 SLH-DSA 作為數位簽章標準，此代表著全球資安體系
+正邁向「量子安全轉型」新時代。然而，現行無線網路安全協定 WPA3 雖相較 WPA2
+有顯著改進，採用 SAE 機制取代傳統 PSK 認證，仍然依賴 ECDH 進行 Session key
+產生，對量子攻擊仍不具防禦能力。因此，若能將 PQC 技術融入 WPA3 架構，使其兼
+具向後相容性與量子抗性，將對未來無線網路安全演進具有重要意義。
+   本研究旨在探討並實作以 PQC 為核心之改良型 PQC-WPA3 架構，透過建構包含
+CA、AP 及 Client 之模擬系統，完整重現新架構的安全交換流程。此成果不僅進一步驗
+證後量子加密機制的技術可行性，更為未來量子安全無線通訊系統的輕量化部署，提供
+具備實務價值的技術參考與實證基礎 。
+
+
+貳、文獻探討
+
+2.1 WPA3 SAE 協定之安全性挑戰
+     基於 Vanhoef 與 Ronen 的系統性分析 [15]，WPA3 所依賴的對等實體同步驗證
+(Simultaneous Authentication of Equals, SAE) 握手協定在實務面上容易遭受降級攻擊
+(Downgrade Attack) 與旁通道資訊外洩 (Side-Channel Information Leakage)，且其防禦機
+制會衍生極高的運算負擔與阻斷服務 (DoS) 風險。此外，Metere 等人的形式化安全驗
+證研究 [5]進一步指明，WPA3 SAE 官方規範在錯誤處理順序、例外狀態定義及防禦機
+制上缺乏明確的界定與禁制條款，使得不同設備在底層實作上缺乏一致的安全邊。特別
+是近期發表於 EUROCRYPT 2026 的研究進展 [11]，進一步縮減量子電腦破解 256 位
+元橢圓曲線密碼 (ECDLP) 所需邏輯量子位元估計。該研究指出，透過空間優化之 Shor
+演算法實作與 Legendre 符號壓縮技術，僅需 1,098 個邏輯量子位元即可對現行主流的
+256 位元 ECC 構成實質威脅，此一門檻甚至低於因式分解 3,072 位元 RSA 之要求。
+各項論文表明既有防禦架構在面對現代與未來攻擊模型時仍存在隱憂 。
+
+
+2.2 後量子密碼學發展現況
+     由 於 Shor 演 算 法 能 夠 在 多 項 式 時 間 內 ， 有 效 解 決 大 數 質 因 數 分 解 (Integer
+Factorization) 與離散對數 (Discrete Logarithm) 等底層數學難題 [14]，此意味著現行公
+                                  34
+                                                 Communications_of_the_CCISA
+         Regular Paper
+                                                   Vol._32__No._2__May_2026
+
+
+
+
+鑰基礎設施在面對具備足夠運算能力的量子電腦時，將失去原有保護作用。因此，NIST
+於 2024 年 8 月正式確立 FIPS 203 (ML-KEM, Kyber)、FIPS 204 (ML-DSA, Dilithium)、
+FIPS 205 (SLH-DSA, SPHINCS+) 為後量子密碼 (PQC) 標準 [6] [7] [8]。
+    在密鑰交換方面，Akinola 等人實證在衛星通訊中部署 ML-KEM 之可行性，證明
+其極快的運算速度能有效克服大密鑰帶來的傳輸延遲，在嚴苛的太空環境下，連線效能
+甚至優於傳統加密標準 [1]。而在數位簽章方面，Sikeridis 等人在模擬 TLS 握手時，詳
+細測量晶片處理加密演算法所需時間，論文 [4] 證實，基於格密碼學 (Lattice-based
+Cryptography) 的 ML-DSA 在簽章生成與簽章驗證」速度上表現極佳;儘管 ML-DSA 簽
+章尺寸 (Signature Size) 龐大，會增加 Wi-Fi 傳輸時間，然因為 Wi-Fi 基地台執行 ML-
+DSA 的驗證節點之運算時延 (Computational Latency) 極低，因此此種運算優勢在某種
+程度上彌補傳輸延遲。近年文獻廣泛指出 SLH-DSA 在無線通訊中的實務限制。針對 5G
+終端與物聯網 (IoT) 設備研究顯示，其龐大簽章體積與雜湊樹運算會引發顯著傳輸開銷
+(Transmission Overhead) 與運算延遲 [3] [9]。此外，車聯網 (V2V) 等架構分析亦證實，
+SLH-DSA 動輒數 KB 資料量在實際傳輸時，會導致嚴重封包分片 (Fragmentation) 與
+Airtime 消耗，進而引發網路壅塞 [2]。而 Falcon 在無線網路應用中展現明顯的效能權
+衡。在傳輸層，Paquin 等人 (2019) [10]證實其極小簽章體積能有效避免 ML-DSA 常見
+封包破碎與重傳風暴，在不穩定鏈路下具備極佳韌性。然而在運算層，Pornin (2019) 與
+Schwabe 等人 (2020) 指出 [12] [13]，為防禦側信道攻擊 (Side-Channel Attack)，Falcon
+必須採用高複雜度的恆定時間浮點運算 (Constant-time floating-point emulation)，惟此將
+造成龐大的 CPU 負載與並行處理瓶頸。
+
+
+2.3 現有文獻之評估侷限性與本文研究目標
+     綜合前述文獻分析，儘管 NIST 標準化進程已確立後量子密碼演算法的技術方向，
+且已有研究針對衛星通訊、5G 或 IoT 設備進行初步效能評估，但在無 Wi-Fi 安全協定
+的遷移實務上，現有研究仍難以完整說明系統在動態環境下所受到之整體影響。為此，
+本研究針對 Wi-Fi 安全協定之特性，從以下三個面向建立實證評估架構，以補強現有文
+獻於實務部署上待深化的缺口。
+1. 從單一基本原件測試轉向端到端 (End-to-End) 系統整合評估：現有研究多聚焦於單
+   一 PQC 演算法的微基準測試，忽略在 WPA3 流程中，從 CA 憑證簽發、SAE 握
+   手金鑰交換到訊框保護 (PMF) 的連續性交互作用。本研究透過實作完整的 CA、AP
+   及 Client 通訊模型，量化 PQC 在整個連線生命週期中的累積延遲 (Cumulative
+   Latency)。
+2. 探討運算紅利與通訊開銷在無線通道中的動態權衡：雖然文獻指出格基密碼學具備運
+   算優勢，但在 Wi-Fi 競爭機制下，大尺寸封包導致的 Airtime 增加，可能會抵銷運算
+   節省的時間。本研究深入分析這種「資源瓶頸轉移」現象，實測在大規模封包傳輸情
+   境下，PQC 造成的封包碎片化對網路實際吞吐量的影響。
+
+                                  35
+                                        Communications_of_the_CCISA
+        Regular Paper
+                                          Vol._32__No._2__May_2026
+
+
+
+
+3. 評估異質演算法組合在 WPA3 遷移路徑中的可行性：目前相關部署研究，尚缺乏針
+   對 Wi-Fi 協定內不同類型封包特性(如傳輸量較低的身份認證封包 vs. 傳輸量較高
+   的控制管理封包)所提出之差異化優化配置策略。本研究透過導入多演算法混合部署
+   機制(如 ML-DSA 與 Falcon)，評估在不同安全性與頻寬限制下，較具效益之抗量子
+   Wi-Fi 遷移方案。
+
+
+參、方法
+   本研究採用概念驗證 (Proof of Concept) 的方法，建構包含憑證授權中心 (CA)、無
+線存取點 (AP) 與客戶端 (Client) 的後量子 Wi-Fi 測試環境。
+
+
+3.1 憑證授權中心 (CA) 模組與身分驗證架構
+     在標準 WPA3-Enterprise 架構中，身分驗證高度依賴 EAP-TLS 協定與傳統公開密
+鑰基礎建設 (PKI)，其流程涉及繁瑣 X.509 憑證鏈交換與驗證。本研究設計一套解耦
+(Decoupled) 輕量化後量子憑證機制，並非否定 EAP-TLS 之必要性，而是將研究重心聚
+焦於驗證 ML-DSA 應用於 CA 簽發與驗證的可行性。
+1. 以 ML-DSA 替換傳統簽章：CA 模組採用 NIST 標準化之 ML-DSA 後量子簽章演
+   算法生成公私鑰 ，並使用後量子數位簽章簽署設備 (AP 與 Client) 的公鑰，提供量
+   子安全之憑證來源 。
+2. 輕量化認證架構與 Socket-based 驗證模型：為因應 PQC 演算法在密鑰與簽章尺寸
+   上的特性，若直接套用傳統 X.509 憑證與完整 PKI 架構，可能會對無線網路環境造
+   成額外的通訊負擔。因此，本研究嘗試提出輕量化之認證架構，將傳統憑證中較繁複
+   的欄位與常規檢驗機制予以精簡，改以純簽章形式進行信任綁定。在連線階段，設備
+   端透過簡化之傳輸機制與 CA 進行互動以取得簽章，後續之雙向身分驗證 (Mutual
+   Authentication) 便以此作為信任基礎進行交互確認。期在此設計理念下，探討如何在
+   維持基礎安全性之前提下，適度優化驗證程序並嘗試控制網路之通訊開銷。
+
+
+3.2 Hybrid SAE 機制設計
+    在標準 WPA3 架構中， SAE 主要依賴基於 ECC 的 Dragonfly 密鑰交換協定來防
+禦離線字典攻擊並提供前向保密 (Forward Secrecy)。然而，如前一章節所述，單一依賴
+離散對數難題之安全基礎在未來量子運算的威脅下已不再穩固。因此，本研究提出一套
+混合式密鑰交換 (Hybrid Key Exchange) 架構，將傳統 ECDH ( X25519) 與具備抗量子
+特性之 ML-KEM768 進行深度整合。此設計在維持 SAE 狀態機與既有抗 SCA 能力之
+前提下，透過雙重密碼學保障，使系統具備量子抗性 。
+1. SAE Commit : Client 端發起握手時，會同時生成傳統 ECDH (X25519) 公鑰與 ML-
+   KEM-768 公鑰。本研究將此兩種異質公鑰進行串接 (Concatenation)，封裝為 SAE
+   Commit 封包並發送至 AP 端，藉此在單次通訊中夾帶雙重密鑰交換之素材。
+                            36
+                                                     Communications_of_the_CCISA
+        Regular Paper
+                                                       Vol._32__No._2__May_2026
+
+
+
+
+2. SAE Confirm：AP 端接收到 Commit 封包後，除了處理傳統的 ECDH 公鑰外，亦
+   會啟動 ML-KEM 的封裝 (Encapsulation) 機制。AP 利用 Client 提供 ML-KEM 公
+   鑰生成一組隨機 Shared Secret，並輸出對應的密文。接著，AP 將自身的 ECDH 公
+   鑰、ML-KEM 密文，以及利用預先共享參數計算得出的訊息完整性檢查碼 (Message
+   Integrity Code, MIC)，一併封裝於 SAE Confirm 封包中回傳給 Client 端 。
+3. PMK Derivation：當雙方皆取得完整握手資訊後，將進入最終密鑰推導程序。Client
+   端首先利用自身 ML-KEM -768 私鑰對接收到密文執行解封裝 (Decapsulation) 機制，
+   以萃取出共享秘密 (Kyber_Shared)，同時雙方亦利用 ECDH 參數計算出傳統共享秘
+ 密。為確保最終密鑰兼具兩者之安全屬性，本研究採用基於雜湊之密鑰推導函式
+ (HMAC-based Extract-and-Expand Key Derivation Function, HKDF)，透過方程式 (1) 將
+ 兩種共享秘密進行串聯後生成 PMK：
+
+
+                        PMK = HKDF (𝐸𝐶𝐷𝐻_𝐾𝑒𝑦 ∥ 𝐾𝑦𝑏𝑒𝑟_𝐾𝑒𝑦)                     (1)
+
+
+3.3 管理訊框保護 (PMF) 設計
+    在標準 WPA3 協定中，PMF 高度依賴四向交握 (4-Way Handshake) 所推導出對稱
+式密鑰 (如 IGTK 與 BIGTK)，並透過計算訊息鑑別碼 (MIC) 來確保 Beacon 或
+Deauthentication 等管理訊框之完整性。然而，對稱式機制在未來面臨量子威脅時，其密
+鑰派發過程仍存在被破解風險。基於此，本研究設計一套基於 Falcon 之後量子 PMF 模
+擬架構，期在量化大尺寸抗量子簽章對高頻管理訊框造成的運算與傳輸衝擊。
+1. 模擬環境初始化與負載建模：為了真實模擬 Wi-Fi 網路之運作， AP 預先建構 1024
+   Bytes 的隨機位元組序列作為模擬 Beacon 載荷。相較於 SLH-DSA 等無狀態雜湊簽
+   章動輒 17 KB 的巨大負載，我們選用具備緊湊體積特徵的 Falcon-512 (簽章僅約
+   657 Bytes) 作為核心演算法 ，以評估其在頻寬受限環境下的表現。
+2. 運算與傳輸開銷之解耦量測：本研究透過 AP 與 Client 端的雙向效能側寫，在 1000
+   次測試迭代中採行運算與通訊隔離之策略，分別精確記錄發送端之純簽章耗時與接收
+   端之純驗證耗時，藉此排除網路干擾並同步統計驗證成功率與系統整體吞吐量
+   (Throughput)。
+3. 效能指標正規化分析：測試完成後，系統自動彙整雙方數據並輸出關鍵指標，包含平
+   均運算延遲 (ms) 與密碼學吞吐量 (Ops/sec) 。此設計能客觀量化 PQC 演算法導入
+   後，其運算延遲對 CPU 負載的潛在衝擊，並透過簽章尺寸的擴張程度，評估其對
+   Airtime 佔用之實質影響。
+
+
+3.4 系統整合架構與設計流程
+     綜合上述各節之機制設計，本研究提出一套具備量子抗性之輕量化無線網路認證與
+金鑰交換系統，透過端到端 (End-to-End) 之運作流程，將多種後量子密碼基本原件整合
+
+                                       37
+                                          Communications_of_the_CCISA
+      Regular Paper
+                                            Vol._32__No._2__May_2026
+
+
+
+
+至現有無線通訊框架中，其完整之系統架構與交互流程如圖一所示。此架構具體勾勒出
+系統運作之三大核心階段，體現了從身分建立到持續通訊的全方位安全防護：
+1. 初始化與輕量化信任建立階段：設備首先透過本研究設計之輕量化後量子 CA 模組
+   完成雙向身分驗證。相較於傳統 PKI，此流程精簡 X.509 憑證鏈之層次，以降低 PQC
+   憑證傳輸帶來之延遲，為後續握手奠定抗量子之信任基礎。
+2. 混合式密鑰交換 (Hybrid Key Exchange) 階段：在進入 SAE 握手流程時，系統啟動
+   混合式機制，將傳統 X25519 橢圓曲線參數與 ML-KEM 之後量子密文整合成單一
+   傳輸內容。此設計不僅確保通訊過程具備前向保密 (Forward Secrecy) 特性，亦能在
+   傳統密碼與後量子標準之間提供雙重安全保障。
+3. 訊框保護與數據加密階段：在四向交握與後續通訊中，系統全面整合 Falcon-512 數
+   位簽章與 AES-GCMP 加密機制。透過 Falcon 兼具高安全性與精簡體積之特徵，本
+   架構在保障 PMF 與數據負載之機密性與完整性之同時，有效緩解大尺寸簽章對無線
+ 頻寬之壓迫。
+
+
+
+
+                      圖一：PQC-WPA3 系統架構圖
+
+
+                             38
+                                      Communications_of_the_CCISA
+       Regular Paper
+                                        Vol._32__No._2__May_2026
+
+
+
+
+肆、實作結果與分析
+
+4.1 實驗環境建置
+     本研究在 Ubuntu 22.04 版本以虛擬化方式建立一 套 PQC-WPA3 系統，環境配置
+使用 Python 語言結合 liboqs 函式庫，呼叫 NIST 標準化之 PQC 演算法 ，密鑰規格
+為 CA 簽章採用 ML-DSA-65 ；SAE 採用 ML-KEM-768 及 X25519 ；PMF 則採用
+Falcon-512 ，並設計以下 3 個端點。
+1. 認證中心 (CA)：負責簽發設備憑證，IP 為 192.168.56.30 。
+2. 無線存取點 (AP)：負責驗證客戶端並提供連線，IP 為 192.168.56.10 。
+3. 客戶端 (Client)：發起連線請求，IP 為 192.168.56.20 。
+
+
+4.2 空間開銷分析：憑證尺寸之幾何級膨脹
+    根據圖二憑證開銷實測數據，後量子遷移最直觀的衝擊在於空間特徵的幾何級膨脹。
+1. 數據量化：傳統 WPA3 憑證僅需 64 Bytes，而採用 ML-DSA-65 簽署之 PQC 憑證
+   激增至 3,309 Bytes 。
+2. 結構性衝擊：此轉變意味著約 51.7 倍之膨脹率 ，大尺寸憑證在無線傳輸過程中，將
+   顯著增加對等實體 (Peer) 間的無線通訊開啟時間，對行動設備的能源消耗構成新挑
+   戰 。
+
+
+
+
+                       圖二：憑證開銷之比較
+
+
+
+4.3 建立安全性連線之時間成本分析
+    在握手階段可參考圖三，針對 SAE 協定與身份認證時間分為兩部分探討：
+1. SAE 握手延遲：PQC-WPA3 之 SAE 耗時從 2.5 ms 增加至 39.8 ms 。雖然呈現數
+
+                           39
+                                          Communications_of_the_CCISA
+       Regular Paper
+                                            Vol._32__No._2__May_2026
+
+
+
+
+   倍增長，但整體連線建立仍維持在 100ms 內，證實本架構在高安全性需求下仍具備
+   高度之技術可靠度 。
+2. 身份認證非對稱性：Client 端認證時間 (24.4 ms) 顯著高於 AP 端 (8.7 ms)，此反應
+   資源受限之客戶端在處理大尺寸 PQC 公鑰雜湊與驗證時的運算負荷 。
+
+
+
+
+                       圖三：握手階段延遲比較
+
+
+
+4.4 管理訊框保護 (PMF) 之效能紅利
+     針對高頻率的管理訊框保護參見圖四 PMF 效能分析，本研究導入 Falcon-512 以
+優化驗證效能。
+1. 驗證紅利：Falcon-512 平均驗證時間僅需 0.0450 ms。雖然相較於 Baseline 的 0.0024
+   ms 有所增加，但其絕對值極低。此證明現代無線晶片完全有能力處理高頻率的抗量
+   子訊框驗證 。
+2. 速度與空間的權衡：儘管簽章運算耗時 (0.1997 ms) 較傳統方案增加約 80 倍，但
+   Falcon 成功的將簽章體積控制在 657 Bytes，此對於避免 WiFi MTU 限制下的封包
+ 碎片化 (Packet Fragmentation) 具有關鍵意義。
+
+
+
+
+                             40
+                                      Communications_of_the_CCISA
+       Regular Paper
+                                          Vol._32__No._2__May_2026
+
+
+
+
+                        圖四：PMF 性能分析
+
+
+
+4.5 資源瓶頸轉移分析：從運算瓶頸到通訊瓶頸
+    透過圖五之 4-Way 握手與加密延遲的綜合評估，我們觀測到顯著的資源瓶頸轉移
+現象。
+ • 雙向延遲趨同：在 PQC 模式下，AP 與 Client 處理延遲分別達到 64.0 ms 與 65.5
+   ms，呈現高度對稱性。
+ • 理論提煉：相較於傳統 WPA3 中 AP 與 Client 之間巨大的效能差距 (44.3 ms vs
+   4.8 ms)，PQC-WPA3 瓶頸已不再是純粹 CPU 運算能力，而是由於 PQC 密文與簽
+   章造成之數據序列化開銷與網路傳輸時延。由實證結果顯示，系統資源瓶頸已由運
+   算端逐漸轉移至通訊端。
+
+
+
+
+                       圖五：4-Way 握手與加密延遲
+
+                             41
+                                                             Communications_of_the_CCISA
+         Regular Paper
+                                                               Vol._32__No._2__May_2026
+
+
+
+
+4.6 網路通訊特徵與封包分片分析
+     為進一步驗證 PQC 演算法在真實網路通道中的傳輸效率，本研究透過封包側錄
+(Packet Sniffing) 工具對 PMF 階段之通訊負載進行深度拆解。
+4.6.1 傳輸負載模型與實測封包之簽章尺寸推導
+     在本系統之實作中，單次 PMF 之應用層 Payload 結構如方程式 (2) 所示：
+                                  𝑃𝑎𝑦𝑙𝑜𝑎𝑑𝑡𝑜𝑡𝑎𝑙 =
+                     (𝑆𝑠𝑖𝑔ℎ𝑒𝑎𝑑 + 𝑆𝑝𝑢𝑏ℎ𝑒𝑎𝑑 + 𝑆𝑝𝑢𝑏 + 𝑆𝑏𝑒𝑎𝑐𝑜𝑛 ) + 𝑆𝑠𝑖𝑔                   (2)
+
+
+在方程式 (2) 中，PMF 負載參數定義如下：簽章與公鑰的長度 (𝑆𝑠𝑖𝑔ℎ𝑒𝑎𝑑 , 𝑆𝑝𝑢𝑏ℎ𝑒𝑎𝑑 ) 各
+佔 4 Bytes；Falcon-512 公鑰 (𝑆𝑝𝑢𝑏 ) 固定為 897 Bytes；模擬 Beacon 載荷 (𝑆𝑏𝑒𝑎𝑐𝑜𝑛 ) 為
+1,024 Bytes。上述固定傳輸開銷共計 1,929 Bytes。加上動態簽章長度 (𝑆𝑠𝑖𝑔 ) 後，PMF 總
+數據量約 2.5 KB，因超出網路 MTU 限制，須於傳輸層切割為多個 TCP 分段。以圖六
+為例，首段封包 No.167 滿載 1,448 Bytes，剩餘 1,137 Bytes 則接續封裝於 No.169，總
+負載為 2,585 Bytes。將總負載扣除已知固定開銷 (1,929 Bytes)，即可逆向推導出該次
+Falcon-512 簽章尺寸 (𝑆𝑠𝑖𝑔 ) 為 656 Bytes。其餘實測之推導數據詳見表一。
+
+
+
+
+                          圖六：PMF 數據傳輸封包
+
+
+
+
+                                         42
+                                                      Communications_of_the_CCISA
+       Regular Paper
+                                                         Vol._32__No._2__May_2026
+
+
+
+
+                        表一 : PMF 封包總傳輸量計算
+    封包編號               總傳輸量計算                               推導簽章大小𝑆𝑠𝑖𝑔
+                                          固定開銷 (Bytes)
+     組合                  (Bytes)                              (Bytes)
+
+    No. 167 +          1,448+1,137
+                                              1,929                656
+     No. 169              =2,585
+
+    No. 173 +          1,448+1,134
+                                              1,929                653
+     No. 175              =2,582
+
+    No. 182 +          1,448+1,138
+                                              1,929                657
+     No. 184              =2,586
+
+
+
+4.6.2 分析與討論
+• 簽章動態特性：實測結果顯示 Falcon-512 之簽章大小呈現微幅波動 (653~657 Bytes)，
+  此現象符合 Falcon 演算法中壓縮係數隨機性之特徵，且平均值與理論值 657 Bytes
+  之誤差極小 。
+• 低分片風險：相較於雜湊基 (Hash-based) 演算法 (如 SLH-DSA) 動輒需要切割為 12
+  個以上之 TCP 分段 ，Falcon-512 之 Payload 僅需 2 個分段即可完成傳輸 。
+• 通道效率之實證：此數據證明，即便在計入 1KB Beacon 載荷與 897 Bytes 公鑰之極
+ 端壓力測試下，Falcon 仍能維持極低之分片率，此對於減少 WiFi 爭用環境下的
+ Airtime 佔用與降低封包遺失率 (Packet Loss Rate) 具有顯著之工程價值，進一步確立
+ 其在抗量子無線網路環境中的部署優越性。
+
+
+伍、結論
+  本研究針對現行 WPA3 協定在量子運算威脅下之脆弱性，成功提出並實作一套兼
+具向後相容性與量子抗性的端到端無線網路安全架構。透過系統級之實證評估，本研究
+獲得以下核心結論：
+第一，垂直解耦的多演算法防禦體系：本研究突破單一演算法之限制，針對 WiFi 生命
+週期進行分層優化。在信任建立階段採用 ML-DSA-65 進行憑證簽署；在 SAE 握手階
+段導入 ML-KEM-768 與 X25519 之混合式金鑰交換；並於高頻訊框 (PMF) 採用
+Falcon-512 。此架構成功在「量子安全性」與「無線傳輸效率」間取得最佳平衡。
+第二，實證「資源瓶頸轉移」現象於無線通訊之影響：本研究量化 PQC 導入後之效能
+衝擊，發現系統瓶頸已從傳統 WPA3 之「CPU 密碼學運算」顯著轉移至「網路傳輸與
+序列化開銷」。儘管如此，PQC-WPA3 之混合式 SAE 握手仍能在 39.8 ms 內完成，維
+持在 100ms 內之實務容忍範圍內，證實本架構之高可用性 。
+第三，克服無線通道的封包分片挑戰：針對 PQC 憑證尺寸膨脹 (高達 51.7 倍) 之挑
+戰 ，本研究在 PMF 階段精準選用 Falcon-512。實驗證實，其精簡之簽章體積 (657
+
+                                     43
+                                                               Communications_of_the_CCISA
+           Regular Paper
+                                                                 Vol._32__No._2__May_2026
+
+
+
+
+Bytes) 成功將應用層 Payload 控制在 2 個 TCP 分段內，大幅降低 Airtime 佔用與封包
+遺失風險。同時，Falcon 展現高達 22,222 Ops/sec 驗證吞吐量，單次驗證僅需 0.0450
+ms，高度契合 WiFi 高頻廣播驗證之嚴苛需求。儘管本研究已驗證 PQC-WPA3 架構之
+可行性，為推進其在異質網路之實務落地，未來研究將聚焦於以下三個面向：
+• 演算法硬體優化與側信道防禦：針對 Falcon 演算法對浮點運算 (FPU) 之高度依賴性，
+  探討其在資源受限硬體上之優化實作，並針對潛在之側信道攻擊 (Side-Channel Attack)
+  建立防護機制 。
+• 整合完整後量子 EAP-TLS 架構：將現有之輕量化 Socket 驗證模型轉換為標準
+  EAP-TLS 框架，深入分析 X.509 憑證鏈膨脹對 RADIUS 認證伺服器與企業級網路
+  連線延遲之實質衝擊 。
+• 原生韌體整合與物理環境測試：將此架構由虛擬化環境遷移至真實 Wi-Fi 晶片韌體
+  與 hostapd，於多節點並行、高頻干擾等真實場域下，驗證系統之極限吞吐量與連線
+  韌性 。
+
+
+[誌謝]
+本研究獲教育部 「2024 年教學實踐研究計畫」補助 (計畫編號：A8180-1114001)。
+
+
+參考文獻
+[1] O. A. Akinola, S. Amoateng, A. Akata, and J. O. Olaobaju, “Design and evaluation of
+    CRYSTALS-Kyber-Based encryption protocols for securing Satellite-to-Ground
+    communications in U.S. space infrastructures,” World Journal of Advanced Research and
+    Reviews Vol. 26, No. 02, pp.2870–2882, 2025.
+[2] J. Ancillotti, “Determining SPHINCS+ readiness for standardization of SLH-DSA
+    signature,” Theses, Rochester Institute of Technology, 2025.
+[3] S. Hoque, A. Aydeger, E. Zeydan, and M. Liyanage, “Analysis of post-quantum
+    cryptography in user equipment in 5G and beyond,” arXiv preprint arXiv:2507.17074,
+    2025.
+[4] P. Kampanakis, M. Sikeridis, and M. Devetsikiotis, “Post-quantum authentication in TLS
+    1.3: A performance study,” Cryptology ePrint Archive, Report 2020/071, 2020.
+[5] R. Metere, M. Lilli, L. Arnaboldi, and E. Riccobene, “What a mesh: Formal security
+    analysis of WPA3 SAE wireless authentication,” arXiv preprint arXiv:2603.23352, 2026.
+[6] National Institute of Standards and Technology, “FIPS 203: Module-Lattice-Based Key-
+    Encapsulation mechanism standard,” 2024.
+[7] National Institute of Standards and Technology, “FIPS 204: Module-Lattice-Based digital
+    signature standard,” 2024.
+[8] National Institute of Standards and Technology, “FIPS 205: Stateless Hash-Based digital
+
+                                            44
+                                                               Communications_of_the_CCISA
+           Regular Paper
+                                                                  Vol._32__No._2__May_2026
+
+
+
+
+     signature standard,” 2024.
+[9] M. V. Nielsen, M. R. Kjeldsen, T. Turnip, and B. Andersen, “Post-Quantum digital
+     signature algorithms on IoT: Evaluating performance on LoRa ESP32 microcontroller,”
+     SCITEPRESS, 2025.
+[10] C. Paquin, D. Stebila, and G. Tamvada, “Benchmarking post-quantum cryptography in
+     TLS,” Cryptology ePrint Archive, Report 2019/1447, 2019.
+[11] T. Pornin, “New efficient, constant-time implementations of falcon,” Cryptology ePrint
+     Archive, Report 2019/893, 2019.
+[12] Quantum Computing Report, “Resource estimates for quantum discrete logarithm
+     computations on 256-bit elliptic curves,” 2026.
+[13] P. Schwabe, D. Stebila, and T. Wiggers, “Post-quantum TLS without handshake signatures,”
+     Cryptology ePrint Archive, Report 2020/534, 2020.
+[14] P. W. Shor, “Polynomial-Time algorithms for prime factorization and discrete logarithms
+     on a quantum computer,” arXiv preprint quant-ph/9508027, 1995.
+[15] M. Vanhoef and E. Ronen, “Dragonblood: Analyzing the dragonfly handshake of WPA3
+     and EAP-pwd,” Proceedings of the 2019 ACM SIGSAC Conference on Computer and
+     Communications Security, pp. 637–654, 2019.
+
+
+
+
+                                            45
+

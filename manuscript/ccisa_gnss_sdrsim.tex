@@ -1,0 +1,606 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[top=4cm,bottom=2.5cm,left=2.5cm,right=2.5cm,
+  headheight=18pt,headsep=0.8cm,footskip=1.2cm]{geometry}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setmainfont[
+  Path=../fonts/,
+  BoldFont=timesbd.ttf,
+  ItalicFont=timesi.ttf,
+  BoldItalicFont=timesbi.ttf
+]{times.ttf}
+\setCJKmainfont[
+  Path=../fonts/,
+  AutoFakeBold=2.5
+]{kaiu.ttf}
+\setCJKmonofont{Noto Sans Mono CJK TC}
+\setCJKsansfont{Noto Sans CJK TC}
+\setmonofont{Noto Sans Mono CJK TC}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,longtable,array,tabularx}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,shapes.geometric}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{zhnumber}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{ragged2e}
+
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue}
+\urlstyle{same}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.25}
+\fontsize{12pt}{18pt}\selectfont
+\renewcommand{\figurename}{圖}
+\renewcommand{\tablename}{表}
+\renewcommand{\thefigure}{\zhnum{figure}}
+\renewcommand{\thetable}{\zhnum{table}}
+\captionsetup{font={small},labelfont=bf,justification=centering,labelsep=colon}
+
+\pagestyle{fancy}
+\setlength{\headheight}{23pt}
+\fancyhf{}
+\fancyhead[L]{\footnotesize Regular Paper}
+\fancyhead[R]{\footnotesize Communications\_of\_the\_CCISA\\
+Vol.\ \_\_ No.\ \_\_ \_\_\_\ \_\_\_\_}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\titleformat{\section}
+  {\fontsize{14pt}{18pt}\selectfont\bfseries}{ }{0pt}{}
+\titlespacing*{\section}{0pt}{36pt}{12pt}
+\titleformat{\subsection}
+  {\fontsize{12pt}{18pt}\selectfont\bfseries}{\thesubsection}{0.8em}{}
+\titlespacing*{\subsection}{0pt}{18pt}{0pt}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\placeholder}{\textcolor{gray}{（待填）}}
+
+\begin{document}
+\justifying
+
+\begin{center}
+{\fontsize{16pt}{20pt}\selectfont\bfseries
+具安全護欄與可重現驗證之多星座 GNSS 軟體無線電測試平台\par}
+\vspace{10pt}
+{\fontsize{12pt}{15pt}\selectfont
+第一作者\placeholder$^{1*}$、第二作者\placeholder$^{1}$、第三作者\placeholder$^{2}$\par
+$^{1}$第一作者所屬單位與學系\placeholder、$^{2}$第二所屬單位與學系\placeholder\par
+$^{1}$author1@example.edu、$^{2}$author2@example.edu\par}
+\end{center}
+
+\begingroup
+\renewcommand\thefootnote{*}
+\footnotetext{通訊作者（Corresponding author）：姓名與電子郵件待填。}
+\endgroup
+
+\section*{摘要}
+
+全球導航衛星系統（Global Navigation Satellite System, GNSS）訊號產生器支援
+接收機韌性與無人載具安全研究，但軟體無線電具有雙重用途；缺乏射頻隔離、輸入
+驗證與可追溯流程時，易產生法規、安全及重現性風險。本文提出 GNSS-SDRSIM，
+整合 GPS L1 C/A、北斗 B1I、CUDA 基頻產生、UHD/USRP 串流、互動路徑、
+GNSS 接收器與 Wi-Fi/Bluetooth Remote ID 監看。系統以星曆新鮮度檢查、介面與
+連接埠語法驗證、同步狀態、有限佇列、快速中止、最小權限及人工射頻檢查表限制
+失敗擴散。在固定 commit 上，完整建置、單元與來源檢查、ASan/UBSan 及 CUDA
+記憶體 smoke test 均通過；UHD 查核則因缺少 B200 firmware image 且未枚舉裝置
+而列為外部前置條件未滿足。結果證明軟體控制路徑具備受控 conducted 實驗的基礎，
+但不宣稱 USRP 發射就緒、定位精度、欺騙成功率或 Remote ID 法規符合性。
+
+\noindent\textbf{關鍵詞：}全球導航衛星系統、軟體無線電、CUDA、Remote ID、
+可重現性、安全護欄
+
+\begin{center}
+{\fontsize{16pt}{20pt}\selectfont\bfseries
+A Safety-Gated and Reproducible Multi-Constellation GNSS
+Software-Defined Radio Testbed\par}
+\vspace{8pt}
+{\fontsize{12pt}{15pt}\selectfont
+First Author\placeholder$^{1*}$, Second Author\placeholder$^{1}$,
+and Third Author\placeholder$^{2}$\par
+$^{1}$Affiliation One\placeholder, $^{2}$Affiliation Two\placeholder\par
+author1@example.edu, author2@example.edu\par}
+\end{center}
+
+\section*{Abstract}
+
+Global Navigation Satellite System (GNSS) signal generators support receiver
+resilience, navigation-integrity, and unmanned-system security research, but
+software-defined radio (SDR) platforms are inherently dual-use. Without RF
+containment, input validation, and traceable experiment procedures, such
+platforms introduce regulatory, safety, and reproducibility risks. This paper
+presents GNSS-SDRSIM, a multi-constellation research testbed integrating GPS
+L1 C/A and BeiDou B1I baseband generation, CUDA acceleration, UHD/USRP
+streaming, interactive trajectory control, GNSS receiver input, and
+Wi-Fi/Bluetooth Remote ID monitoring. Rather than treating safety as an
+external operating note, the design incorporates ephemeris-freshness checks,
+interface-name and port-syntax validation, synchronized runtime state, bounded-queue
+backpressure, fast abort, least-privilege launch paths, and an explicit RF
+checklist. Reproducibility was evaluated at a fixed commit. The full build,
+automated source and unit checks, AddressSanitizer/UndefinedBehaviorSanitizer
+tests, and a CUDA allocation smoke test passed. The UHD readiness check did not:
+the B200 firmware image was unavailable and no device was enumerated. This
+failure is reported as an unmet external prerequisite rather than a successful
+hardware result. The verified software path provides a foundation for subsequent
+conducted receiver experiments; it does not establish USRP transmit readiness,
+positioning accuracy, spoofing success, or Remote ID regulatory compliance.
+
+\noindent\textbf{Keywords:} GNSS, software-defined radio, CUDA, Remote ID,
+reproducibility, safety gate
+
+\section*{壹、前言}
+
+GNSS 已成為授時、定位、無人載具與關鍵基礎設施的重要依賴。GPS L1 與 L2
+民用介面由 IS-GPS-200 規範，北斗 B1I 亦有公開空間訊號介面文件
+\cite{gpsicd,beidouicd}。公開介面促進接收機與研究工具發展，但民用訊號的公開結構
+也使干擾與偽造訊號成為必須正視的安全議題。Psiaki 與 Humphreys 將 GNSS spoofing
+定義為使接收機鎖定偽造訊號並輸出錯誤時間或位置的攻擊，並指出檢測機制必須處理
+訊號功率、相關峰、空間一致性及導航資料等多層證據\cite{psiaki2016}。
+
+SDR 將射頻前端與可程式化基頻處理結合，使研究者能以一致腳本產生、擷取與重播
+情境。GPS-SDR-SIM 展示了由 RINEX 星曆、靜態座標或動態軌跡產生 GPS I/Q，
+再由 USRP 等裝置輸出的開源流程\cite{gpssdrsim}。另一方面，GNSS-SDR 等軟體
+接收機也可用於反欺騙與干擾抑制研究\cite{friedt2020}。然而，「可以產生訊號」
+不等於「形成可重現、安全且可審查的測試平台」。實務上至少有四項缺口：
+
+\begin{enumerate}[label=(\arabic*),leftmargin=3em]
+\item 單星座或離線檔案流程難以支援多星座與動態路徑的一致控制；
+\item GPU、CPU、UHD 串流與 GUI 各自持有狀態時，停止或錯誤路徑容易產生競態；
+\item Wi-Fi/Bluetooth Remote ID、序列埠與 shell 參數擴大輸入攻擊面；
+\item 研究平台若未強制保留環境、commit、停止條件與 RF containment，
+      成功結果難以複核，失敗結果亦難以診斷。
+\end{enumerate}
+
+本文不把 GNSS 訊號模擬本身視為新穎演算法，而把研究問題定義為：
+如何將多星座基頻、SDR 串流、路徑控制與 Remote ID 觀測組成一個具安全護欄、
+可建置、可測試且能如實界定證據邊界的研究平台？本文貢獻有三項：
+
+\begin{enumerate}[label=(\arabic*),leftmargin=3em]
+\item 提出 GPS L1 C/A 與 BDS B1I 共用時序、軌跡與 UHD 輸出之模組化架構；
+\item 將 bounded queue、同步 runtime state、輸入驗證、最小權限與 fail-closed
+      人工 gate 納入雙重用途平台；
+\item 提供固定 commit 的建置、單元測試、sanitizer 與 CUDA 證據，並將未通過的
+      B210 readiness 與尚未由 raw data 支持的主張明確列為外部驗收。
+\end{enumerate}
+
+\section*{貳、背景與相關研究}
+
+\subsection*{2.1 GNSS 訊號模擬與 SDR}
+
+GPS L1 C/A 以公開 PRN 碼與導航資料形成展頻訊號；BDS B1I 則使用 2,046-chip
+碼長及相應導航訊息結構\cite{gpsicd,beidouicd}。對第 \(k\) 顆衛星，簡化的複數
+基頻模型可寫為
+\begin{equation}
+s_k(t)=A_k\,c_k(t-\tau_k)d_k(t-\tau_k)
+       \exp\{j[2\pi f_{D,k}t+\phi_k]\},
+\label{eq:signal}
+\end{equation}
+其中 \(A_k\) 為幅度，\(c_k\) 為展頻碼，\(d_k\) 為導航資料，\(\tau_k\) 為傳播
+延遲，\(f_{D,k}\) 為 Doppler frequency，\(\phi_k\) 為載波相位。多星座輸出是
+可見衛星訊號的疊加：
+\begin{equation}
+x[n]=Q\left\{\sum_{k\in\mathcal{V}_{GPS}}s_k(nT_s)+
+              \sum_{\ell\in\mathcal{V}_{BDS}}s_\ell(nT_s)\right\},
+\label{eq:mixed}
+\end{equation}
+其中 \(Q\{\cdot\}\) 表示量化至 sc8 或 sc16 I/Q。
+
+開源 GPS-SDR-SIM 已支援 RINEX、動態路徑與多種 SDR
+\cite{gpssdrsim}；本專案直接延續的 BDS-SDRSIM 則提供 BDS B1I、RINEX 3 與
+導航資料合成基礎\cite{bdssdrsim}，但兩者核心仍以基頻產生或檔案播放為主。
+近年研究則強調受控、可重複
+的 wired RF testbed；例如以 SDR simulator 比較多款接收機在相同 spoofing 與
+jamming 情境下的行為\cite{dulowicz2026}。這類工作說明 raw IQ、固定參數、重複次數
+與 receiver truth 對有效結論的重要性。
+
+\subsection*{2.2 GNSS 安全與完整性}
+
+民用 GNSS spoofing 的核心風險是接收機仍可能維持 fix，卻輸出錯誤狀態。
+因此「持續定位」不是完整性證據\cite{psiaki2016,dulowicz2026}。常見防禦包含
+power/distortion monitoring、multi-antenna angle-of-arrival、inertial consistency、
+cryptographic authentication 與多星座交叉檢查\cite{wur2017,nielsen2011}。
+研究平台的價值應在於提供可控制且可重播的測試輸入，而不是把成功影響單一
+receiver 直接推廣為普遍攻擊能力。
+
+\subsection*{2.3 Remote ID 與觀測資料}
+
+Remote ID 使無人機透過 Wi-Fi 或 Bluetooth broadcast identification 與 location
+資訊。FAA 文件列出 identifier、無人機位置、高度、速度、控制站或起飛點位置、
+time mark 與部分情境的 emergency status 等 message elements
+\cite{faa2021,faa2026}。GNSS-SDRSIM 將 Remote ID 當成旁路觀測來源，目的在於
+比較「廣播狀態、接收機狀態與測試路徑」是否一致。此接收功能不等於法規認證；
+未經驗證的 broadcast 也不能直接當成可信 ground truth。
+
+\section*{參、系統設計}
+
+\subsection*{3.1 整體架構}
+
+圖一顯示資料流。RINEX 星曆與使用者路徑進入軌道／座標模型；CPU 建立可見衛星
+與導航位元，CUDA kernel 產生 GPS/BDS I/Q；UHD worker 以 bounded queue 傳至
+USRP。GUI 只透過共享 snapshot 讀取狀態，GNSS receiver 與 Remote ID bridges
+則形成獨立觀測面。
+
+本文使用 BKG Ntrip Client (BNC) 從
+\code{products.igs-ip.net:443/BCEP00BKG0} 自動取得每小時的 RINEX 4
+廣播星曆。部署時須先完成 BNC 帳號或存取憑證、客戶端與本機認證設定，
+再將 repository 子目錄 \code{BRDM/} 指定為輸出目錄。星曆檔與認證資訊
+不隨原始碼散布；為確保實驗可追溯性，每次測試另保存實際檔名、資料時間、
+檔案雜湊值與 age，而不保存或公開帳號憑證。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=7mm and 7mm,
+  box/.style={draw,rounded corners,align=center,minimum height=9mm,
+              minimum width=24mm,fill=blue!5},
+  safe/.style={draw,rounded corners,align=center,minimum height=9mm,
+               minimum width=25mm,fill=green!10},
+  arrow/.style={-{Latex[length=2mm]},thick}
+]
+\node[box] (rinex) {RINEX\\星曆};
+\node[box,below=of rinex] (path) {靜態座標／\\動態路徑};
+\node[box,right=of rinex,yshift=-8mm] (model) {軌道、可見度\\與導航資料};
+\node[box,right=of model] (cuda) {CUDA\\GPS+BDS I/Q};
+\node[safe,right=of cuda] (queue) {有限佇列\\背壓與中止};
+\node[box,right=of queue] (uhd) {UHD／\\USRP B210};
+\node[box,below=of model] (gui) {Qt GUI\\地圖與監控};
+\node[box,below=of cuda] (rid) {Wi-Fi／BLE\\Remote ID};
+\node[box,below=of queue] (rx) {GNSS receiver\\NMEA/PVT};
+\draw[arrow] (rinex) -- (model);
+\draw[arrow] (path) -- (model);
+\draw[arrow] (model) -- (cuda);
+\draw[arrow] (cuda) -- (queue);
+\draw[arrow] (queue) -- (uhd);
+\draw[arrow] (model) -- (gui);
+\draw[arrow] (rid) -- (gui);
+\draw[arrow] (rx) -- (gui);
+\node[draw,dashed,fit=(model)(cuda)(queue)(gui)(rid)(rx),
+      label=below:{同步 runtime state 與 validation boundary}] {};
+\end{tikzpicture}
+\caption{GNSS-SDRSIM 系統架構與安全邊界}
+\label{fig:architecture}
+\end{figure}
+
+\subsection*{3.2 多星座基頻與 CUDA}
+
+系統以相同 receiver state 與 simulation time 更新 GPS 與 BDS channel，避免兩套
+獨立播放設備造成的 clock-domain ambiguity。GPU 端依 channel state 計算 code
+phase、carrier phase 與導航 bit，再輸出 interleaved I/Q。Build rules 不假設單一
+GPU 世代，而由 \code{nvcc --list-gpu-code} 判斷可用的 Pascal、Turing、Ampere、
+Ada 或 Blackwell target，並保留 PTX fallback。這項設計解決的是部署相容性；
+是否達成 real-time throughput 仍須以 sample underflow 與長時間 run statistics
+驗證，不能僅由成功編譯推論\cite{nvidiacuda}。
+
+\subsection*{3.3 UHD 串流與背壓}
+
+UHD worker 負責設定 sample rate、center frequency、gain、clock source 與 sample
+format。B210 的兩個 radio frontend 共用整合式 AD9361 daughterboard，channel 與
+subdevice 必須明確選定\cite{ettusconfig,ettusb210}。本系統使用 producer-consumer
+queue；producer 在 queue 滿時等待，consumer 取出 I/Q 並呼叫 streamer send。
+若 queue 容量為 \(B\)，producer rate 為 \(r_p\)，USRP consumption rate 為
+\(r_c\)，則穩態必要條件為
+\begin{equation}
+\overline{r_p}\geq r_c,\qquad
+\max_t\int_0^t[r_c-r_p(\tau)]_+d\tau \leq B.
+\label{eq:queue}
+\end{equation}
+式（3）不是效能保證，而是設計 gate：若長期 \(\overline{r_p}<r_c\)，任何有限
+queue 都只能延後 underflow。停止路徑會清空 queue、重設 schedule、喚醒兩側
+condition variable 並 join worker，避免 GUI 已停止但背景仍輸出的狀況。
+
+\subsection*{3.4 路徑、GUI 與觀測面}
+
+路徑資料模型與 render state 分離。地圖點擊先轉換成地理座標，再由 route service
+建立道路或直線段；viewport、hit test、fallback map 與 NFZ overlay 各自模組化。
+GUI 不直接持有射頻 worker 的 mutable state，而讀取 snapshot。GNSS receiver
+可啟動 GNSS-SDR 或讀取外部 NMEA serial；兩者均有 timeout、取消、child-process
+清理及錯誤診斷。Remote ID bridges 接收 Wi-Fi/BLE broadcast，經 localhost UDP
+傳給 GUI；FAA 所述的 Remote ID 是 broadcast identification/location mechanism，
+本系統只做監看與一致性分析\cite{faa2026}。
+
+\section*{肆、安全護欄與威脅模型}
+
+\subsection*{4.1 威脅模型}
+
+本文考慮三類失敗或濫用：
+
+\begin{enumerate}[label=(\arabic*),leftmargin=3em]
+\item \textbf{非預期 RF 輸出：}錯誤 center frequency、gain、port 或停止失敗；
+\item \textbf{惡意／錯誤輸入：}偽造介面名稱、UDP port、Remote ID JSON、
+      stale RINEX 或不合理座標；
+\item \textbf{不可重現宣稱：}只保存 GUI 截圖，未記錄 commit、參數、underflow、
+      raw IQ、接收機 truth 或失敗條件。
+\end{enumerate}
+
+本文不考慮作業系統核心、CUDA driver 或 USRP FPGA 已被攻陷的情境，也不宣稱
+平台能阻止具有 root 權限的惡意操作者。
+
+\subsection*{4.2 輸入與權限控制}
+
+表一整理控制點。介面名稱與 HCI device 在進入 shell／bridge 前驗證，UDP port
+限制於合法範圍，allow/block ID list 採結構化解析。GUI 不以 root 執行；只有
+monitor-mode、raw HCI 或 realtime scheduling 等必要操作才配置最小權限。
+RINEX catalog 同時記錄來源與 age，超過 \code{BDS_RINEX_MAX_AGE_HOURS} 時回報
+stale，而不是靜默沿用。BNC 帳號憑證與本地輸出設定均留在執行主機，不寫入
+repository、測試輸出或論文附件。
+
+\begin{table}[H]
+\centering
+\caption{主要風險與系統控制}
+\begin{tabularx}{\textwidth}{p{3.2cm}X p{3.0cm}}
+\toprule
+風險 & 控制 & 驗證方式\\
+\midrule
+錯誤或過期星曆 & RINEX catalog、來源與 age gate & source check／故障注入待補\\
+無效介面與 port & 介面字元文法、HCI 格式與數值範圍檢查 & RID runtime unit test\\
+共享狀態競態 & atomic flag、mutex、snapshot & shared-state unit test\\
+USRP consumer 落後 & bounded queue、condition variable、abort & build；長跑待補\\
+背景 process 殘留 & timeout、cancel、PID cleanup & source check；實機待補\\
+不必要 root & GUI 非 root、bridge 最小權限 & launcher/source check\\
+非預期發射 & RF warning、manual checklist、conducted-only policy & 人工 gate\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection*{4.3 RF 與研究倫理邊界}
+
+GNSS frequency 上的非授權發射可能影響真實接收機。GPS-SDR-SIM 原專案亦建議
+TX 與 receiver 之間使用 DC block 與 50--60 dB attenuator
+\cite{gpssdrsim}。本平台的預設研究程序只允許 conducted injection、shielded
+enclosure 或已取得場域授權之測試；未使用的 RF port 應接 50 \(\Omega\) load，
+並記錄衰減器、USRP serial、gain、clock source 與操作人員。軟體警告不能替代
+法規與實體隔離，因此 manual checklist 是 release gate，而非可省略的文件。
+
+\section*{伍、可重現驗證}
+
+\subsection*{5.1 實驗問題與環境}
+
+本次驗證回答三個有限問題：
+
+\begin{enumerate}[label=RQ\arabic*：,leftmargin=4em]
+\item 固定 commit 能否在記錄環境完成建置與 launcher 選擇？
+\item 主要純軟體模組能否通過單元、來源一致性與 sanitizer 檢查？
+\item CUDA runtime 是否可用，B210 host-control path 的外部前置條件是否完備？
+\end{enumerate}
+
+驗證 commit 為
+\href{https://github.com/Liuuuuuuuuuuuuuuuuuu/GNSS-SDRSIM/commit/abfdd9f639638514b32444b1a4a9ea9fb061307c}
+{\code{abfdd9f63963}}\cite{gnsssdrsim}。環境為 Ubuntu 26.04
+WSL2、GCC/G++ 15.2.0、CUDA Toolkit 12.4、Qt 6.10.2、UHD 4.9.0.1，
+GPU 為 NVIDIA GeForce RTX 5060 Ti（compute capability 12.0）。命令均由
+repository root 執行；硬體 readiness 採失敗亦完整揭露的判定原則。
+
+\subsection*{5.2 建置與自動檢查}
+
+表二列出結果。完整 \code{make all} 產生 fat binary、GPU-target binaries、
+Wi-Fi/BLE bridges 與 launcher。自動流程先編譯 CLI 與 GUI objects，再執行
+path model、Remote ID runtime、shared runtime state、source consistency、
+launcher help 與 relocatable path checks。ASan/UBSan 另覆蓋 path/viewport/
+route/coordinate modules 與 Remote ID validation。
+
+\begin{table}[H]
+\centering
+\caption{固定 commit 的可重現驗證結果}
+\begin{tabularx}{\textwidth}{p{4.4cm}p{3.0cm}X}
+\toprule
+檢查 & 結果 & 證據／範圍\\
+\midrule
+Dependency gate & PASS & compiler、NVCC、Qt、UHD、BlueZ、cudart\\
+完整 \code{make all} & PASS & fat 與 GPU binaries、bridges、launcher\\
+Path model unit test & PASS & path、viewport、route、projection\\
+Remote ID runtime test & PASS & interface、port 與 runtime validation\\
+Shared-state unit test & PASS & concurrent runtime state\\
+Source consistency & PASS & forbidden pattern／結構檢查\\
+Launcher help & PASS & compute capability 12.0 選擇 fat binary\\
+Relocatable launcher & PASS & absolute \code{BIN_DIR} 情境\\
+ASan/UBSan path model & PASS & 無 sanitizer finding\\
+ASan/UBSan RID runtime & PASS & 無 sanitizer finding\\
+CUDA allocation smoke & PASS & init、1 MiB allocation、free\\
+B210 readiness & BLOCKED & 缺少 \code{usrp_b200_fw.hex}；未枚舉裝置\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection*{5.3 CUDA 與 B210 readiness}
+
+CUDA smoke test 呼叫 \code{cudaFree(0)} 初始化 runtime，配置並釋放 1 MiB device
+memory；結果為 PASS。此結果只證明 driver/runtime 基本路徑，不代表 GNSS kernel
+已達指定 sample throughput。
+
+同一環境執行 \code{uhd_find_devices} 時，UHD 4.9.0.1 回報找不到
+\code{usrp_b200_fw.hex}，隨後輸出 \code{No UHD Devices Found}；
+\code{uhd_usrp_probe --args type=b200} 亦無法建立 device。故本輪只能確認 UHD
+工具可執行，不能確認 USB、firmware、FPGA、register loopback 或 TX streamer。
+B210 的 USB 3、雙通道及正確端接需求可由官方文件確認\cite{ettusb210}，但規格
+不能取代本機量測。本結果因此標為 BLOCKED，修復步驟是安裝對應 UHD images、
+確認 USB passthrough，再保存完整 probe log 與 hash 後重測。
+
+\subsection*{5.4 結果解讀}
+
+對 RQ1，固定 commit 在記錄環境可完整建置，launcher 能辨識 compute capability
+並選擇 binary。對 RQ2，核心資料模型、輸入 validation 與共享狀態通過一般及
+sanitizer 測試；但 GUI checklist 仍含人工項目，不能由自動結果取代。對 RQ3，
+CUDA allocation 可用，但 B210 control path 未通過前置條件，尚不能進入
+conducted experiment。目前亦沒有 raw GNSS IQ、PVT truth、underflow time series
+或重複試驗，因此表二不得解讀為 RF readiness、定位精度或 spoofing efficacy。
+
+\section*{陸、討論}
+
+\subsection*{6.1 與既有工具的差異}
+
+表三以研究用途比較。GPS-SDR-SIM 的優點是核心簡潔、軌跡與多種 SDR 輸出成熟
+\cite{gpssdrsim}；GNSS-SDR 是可擴充軟體接收機，適合接收與檢測研究
+\cite{friedt2020}；商用 simulator 通常提供經校準的多星座 RF 與完整 scenario
+control\cite{dulowicz2026}。GNSS-SDRSIM 的定位不是取代三者，而是把 GPS/BDS
+產生、GPU/UHD、互動路徑、receiver 與 Remote ID observation 放入一個可檢查
+的開源 control plane。
+
+\begin{table}[H]
+\centering
+\caption{研究平台定位比較}
+\begin{tabularx}{\textwidth}{p{3.0cm}p{3.3cm}p{3.3cm}X}
+\toprule
+平台 & 主要角色 & 優勢 & 本文關注的缺口\\
+\midrule
+GPS-SDR-SIM & GPS I/Q generator & 簡潔、軌跡、SDR 生態 & 多星座整合、安全 control plane\\
+GNSS-SDR & software receiver & 接收、PVT、可擴充演算法 & 不負責完整 TX scenario orchestration\\
+商用 simulator & calibrated RF test & 校準、support、repeatability & 成本與開源可修改性\\
+GNSS-SDRSIM & integrated research testbed & GPS/BDS、CUDA/UHD、GUI、RID、安全 gate & 尚缺 calibrated RF/PVT campaign\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection*{6.2 可重現性不是單一命令}
+
+「build passed」只回答 source-to-binary reproducibility。完整 RF 實驗還需
+environment、device serial、firmware/FPGA、clock source、attenuation、
+sample format、RINEX hash、trajectory、receiver model、raw IQ、PVT log、
+failure counters 與 analysis script。建議每次 run 產生 manifest
+\begin{equation}
+M=\{\text{commit, config, hardware, input hashes, counters, outputs}\},
+\end{equation}
+並對 raw artifact 計算 SHA-256。若缺少其中任一關鍵欄位，結論應降級為
+diagnostic，而非 performance evidence。
+
+\subsection*{6.3 雙重用途與揭露原則}
+
+研究平台可支援 anti-spoofing regression、receiver QA 與 controlled resilience
+evaluation，也可能被用於未授權發射。本文採取 capability 與 authorization
+分離：source code 描述必要介面，但操作文件以 conducted/shielded testing、
+最小增益、明確 abort 與人工核准為前提。論文不提供對真實目標進行隱蔽接管的
+操作參數，也不把 Remote ID broadcast 當作執法或身分查核工具。FAA 將 Remote ID
+定位為可由其他方接收的 identification/location broadcast，但進一步身分查詢具有
+授權邊界\cite{faa2026}。
+
+\section*{柒、限制與未來工作}
+
+本研究目前有五項主要限制。第一，尚未保存 GPS-only、BDS-only 與 mixed 模式的
+raw IQ 及 spectrum/EVM evidence。第二，未以獨立接收機與已知 trajectory 建立
+PVT ground truth，故不報告 position error、time-to-first-fix 或 reacquisition。
+第三，CUDA smoke 不是 throughput benchmark，尚需記錄 generator latency、
+queue occupancy、UHD underflow 與 30--60 分鐘連續運行。第四，Wi-Fi/BLE Remote
+ID 的自動 parser test 不能取代多裝置、channel hopping 與 packet-loss 實驗。
+第五，本輪缺少 UHD B200 firmware image 且未枚舉 B210；WSL2 的 USB/GPU 路徑
+與 native Linux 亦可能不同，硬體 readiness 與外部效度均有限。
+
+下一階段應在屏蔽箱或 50--60 dB conducted chain 下執行三組星座模式，每組至少
+10 次。主要指標包括 sample continuity、underflow count、TTFF、PVT error CDF、
+CPU/GPU utilization 與 abort latency；同時注入 stale RINEX、malformed Remote ID、
+USRP disconnect 與 worker timeout。只有通過 manifest completeness gate 的 run
+才進入統計分析。
+
+\section*{捌、結論}
+
+本文提出 GNSS-SDRSIM 的安全與可重現研究定位。平台整合 GPS L1 C/A、BDS B1I、
+CUDA、UHD/USRP、互動路徑、GNSS receiver 與 Remote ID observation，並以
+bounded queue、同步狀態、輸入驗證、最小權限、abort 與 RF checklist 控制雙重
+用途風險。固定 commit 的完整建置、自動檢查、ASan/UBSan 與 CUDA smoke 通過；
+B210 readiness 因 firmware image 與裝置枚舉條件未滿足而明確標為 BLOCKED。
+本文不宣稱尚無 raw data 支持的 RF readiness、定位精度、接管率或法規符合性。
+這種 evidence-bounded 寫法使失敗條件可診斷，也為後續 conducted GNSS receiver
+campaign 建立清楚的安全與重現性基礎。
+
+\section*{誌謝}
+
+本研究之計畫、設備與協助資訊待作者確認後填入。若無外部經費，投稿前應刪除此節。
+
+\section*{參考文獻}
+
+\begin{thebibliography}{99}
+\setlength{\itemsep}{0pt}
+
+\bibitem{gpsicd}
+U.S. Space Force, ``IS-GPS-200N: Navstar GPS Space Segment/Navigation User
+Interfaces,'' 2022, with Interface Revision Notices.
+
+\bibitem{beidouicd}
+China Satellite Navigation Office, ``BeiDou Navigation Satellite System
+Signal In Space Interface Control Document: Open Service Signal B1I,
+Version 3.0,'' 2019.
+
+\bibitem{psiaki2016}
+M. L. Psiaki and T. E. Humphreys, ``GNSS spoofing and detection,''
+\textit{Proceedings of the IEEE}, vol. 104, no. 6, pp. 1258--1270, 2016.
+
+\bibitem{gpssdrsim}
+T. Ebinuma, ``GPS-SDR-SIM: Software-Defined GPS Signal Simulator,''
+\url{https://github.com/osqzss/gps-sdr-sim} (2026/7/27).
+
+\bibitem{friedt2020}
+J.-M. Friedt, D. Rabus, and G. Goavec-Merou, ``Software defined radio based
+Global Navigation Satellite System real time spoofing detection and
+cancellation,'' \textit{Proceedings of the GNU Radio Conference}, vol. 5,
+no. 1, 2020.
+
+\bibitem{bdssdrsim}
+BDS-SDRSIM Project, ``BDS-SDRSIM: BeiDou B1I Baseband Simulator,''
+\url{https://github.com/Liuuuuuuuuuuuuuuuuuu/BDS-SDRSIM} (2026/7/27).
+
+\bibitem{dulowicz2026}
+J. Dułowicz, P. Skokowski, and J. M. Kelner, ``Experimental evaluation
+of GNSS receiver vulnerability to spoofing and jamming using SDR-based
+testbed,'' \textit{Sensors}, vol. 26, no. 14, Article 4551, 2026,
+doi: 10.3390/s26144551.
+
+\bibitem{wur2017}
+K. D. Wesson, J. N. Gross, T. E. Humphreys, and B. L. Evans, ``GNSS signal
+authentication via power and distortion monitoring,'' \textit{IEEE
+Transactions on Aerospace and Electronic Systems}, vol. 54, no. 2,
+pp. 739--754, 2018.
+
+\bibitem{nielsen2011}
+J. Nielsen, A. Broumandan, and G. Lachapelle, ``GNSS spoofing detection for
+single antenna handheld receivers,'' \textit{Navigation}, vol. 58, no. 4,
+pp. 335--344, 2011, doi: 10.1002/j.2161-4296.2011.tb02590.x.
+
+\bibitem{faa2021}
+Federal Aviation Administration, ``Remote Identification of Unmanned
+Aircraft,'' 14 CFR Part 89 Final Rule, 2021.
+
+\bibitem{faa2026}
+Federal Aviation Administration, ``Remote Identification of Drones,''
+\url{https://www.faa.gov/uas/getting_started/remote_id}
+(2026/7/27).
+
+\bibitem{nvidiacuda}
+NVIDIA Corporation, ``CUDA C++ Programming Guide,''
+\url{https://docs.nvidia.com/cuda/cuda-c-programming-guide/}
+(2026/7/27).
+
+\bibitem{ettusconfig}
+Ettus Research, ``Configuring Devices and Streamers,'' UHD and USRP Manual,
+\url{https://files.ettus.com/manual/page_configuration.html}
+(2026/7/27).
+
+\bibitem{ettusb210}
+Ettus Research, ``USRP B2x0 Series,'' UHD and USRP Manual,
+\url{https://files.ettus.com/manual/page_usrp_b200.html}
+(2026/7/27).
+
+\bibitem{gnsssdrsim}
+GNSS-SDRSIM Project, ``GNSS-SDRSIM,'' commit
+\href{https://github.com/Liuuuuuuuuuuuuuuuuuu/GNSS-SDRSIM/commit/abfdd9f639638514b32444b1a4a9ea9fb061307c}
+{\code{abfdd9f63963}},
+\url{https://github.com/Liuuuuuuuuuuuuuuuuuu/GNSS-SDRSIM}, 2026.
+
+\end{thebibliography}
+
+\section*{作者簡介}
+
+\noindent\textbf{第一作者\placeholder}：學歷、研究領域與現職待填。
+
+\noindent\textbf{第二作者\placeholder}：學歷、研究領域與現職待填。
+
+\noindent\textbf{第三作者\placeholder}：學歷、研究領域與現職待填。
+
+\end{document}

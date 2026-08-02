@@ -37,6 +37,57 @@ Makefile 優先使用 Qt 6，找不到時才嘗試 Qt 5。請執行 `make check-
 套件版本名稱（例如不存在的 `libboost-system1.90-dev`）猜測依賴。本分支不需要
 Boost.System。
 
+## BNC 星曆資料與 `BRDM` 掛載
+
+GNSS-SDRSIM 使用 [BKG Ntrip Client (BNC)](https://igs.bkg.bund.de/ntrip/bnc)
+自動取得廣播星曆，而不將星曆檔包入原始碼或建置產物。專案的固定資料源為：
+
+| BNC 設定 | 值 |
+|---|---|
+| Caster / host | `products.igs-ip.net` |
+| Port | `443` |
+| Mountpoint | `BCEP00BKG0` |
+| 輸出週期 | 每小時一份 |
+| RINEX 版本 | 4 |
+| 本地輸出目錄 | `<GNSS-SDRSIM repository>/BRDM/` |
+
+因此，一套可完整
+執行訊號模擬的環境除了編譯相依外，還必須具備：
+
+- 可連線上述 caster/mountpoint 的 BNC 帳號或存取憑證；
+- 從官方下載頁安裝的 BNC 本地程式；
+- 已完成的本機認證及自動掛載設定；
+- 可供程式讀取的專案內 `BRDM/` 目錄。
+
+本專案約定的星曆根目錄為：
+
+```text
+<GNSS-SDRSIM repository>/BRDM/
+```
+
+設定 BNC 時，應將上述絕對路徑指定為每小時 RINEX 4 檔案的輸出目錄。例如 repository
+位於 `/home/user/GNSS-SDRSIM` 時，目標路徑就是
+`/home/user/GNSS-SDRSIM/BRDM`。實際登入、自動啟動及檔名設定應以 BNC 官方文件
+為準；本專案不保存也不代管 BNC 憑證。
+
+掛載完成後可先做唯讀檢查：
+
+```bash
+test -d BRDM
+find BRDM -maxdepth 2 -type f -name '*.rnx' -print -quit
+test -r BRDM
+```
+
+第二個命令沒有輸出時，表示目前在兩層目錄範圍內沒有找到未壓縮的 `.rnx`
+檔案；應先檢查 BNC 帳號權限、caster/mountpoint 連線狀態、RINEX 4 每小時輸出與
+本地目錄配置，再啟動
+模擬。若掛載程式採用其他副檔名或更深的日期目錄，亦須確認程式的 RINEX catalog
+搜尋規則與實際版面一致。
+
+`BRDM/` 內的 RINEX、壓縮檔及掛載產物是外部執行資料，不是專案原始碼。不得
+提交 BNC 帳號、密碼、token、cookie 或客戶端私有設定；測試報告只應記錄可公開
+的資料來源識別、檔名、時間、RINEX hash 與 age。
+
 ## Ubuntu 安裝
 
 ```bash
@@ -119,6 +170,8 @@ make OBJ_DIR="$tmp/obj" BIN_DIR="$tmp/bin" \
 | `CUDA_DISABLE_PTX_JIT` | 停用 PTX JIT |
 | `BDS_GUI_MAP_PERF` | 輸出 map performance diagnostics |
 | `BDS_RINEX_MAX_AGE_HOURS` | RINEX 最大允許年齡 |
+| `GNSS_IQ_RECORD` | 設為 `1`/`true`/`yes`/`on` 啟用 START-to-STOP IQ 備份 |
+| `GNSS_IQ_RECORD_DIR` | IQ `.bin` 與 JSON metadata 輸出目錄；預設 `iq_recordings` |
 
 ### GNSS receiver
 

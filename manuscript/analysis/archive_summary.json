@@ -1,0 +1,244 @@
+{
+  "article_count": 88,
+  "years": [
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+  ],
+  "pages_all": {
+    "n": 88,
+    "min": 3,
+    "median": 16.5,
+    "mean": 16.943181818181817,
+    "max": 31
+  },
+  "references_all_nonzero": {
+    "n": 82,
+    "min": 5,
+    "median": 19.5,
+    "mean": 20.524390243902438,
+    "max": 79
+  },
+  "abstract_chars_nonzero": {
+    "n": 75,
+    "min": 141,
+    "median": 404,
+    "mean": 408.9066666666667,
+    "max": 716
+  },
+  "figures_all": {
+    "n": 88,
+    "min": 0,
+    "median": 7.0,
+    "mean": 7.829545454545454,
+    "max": 32
+  },
+  "tables_all": {
+    "n": 88,
+    "min": 0,
+    "median": 2.0,
+    "mean": 2.6931818181818183,
+    "max": 11
+  },
+  "class_counts": {
+    "empirical_or_system": 77,
+    "annual_abstract_collection": 6,
+    "survey_or_review": 3,
+    "other": 2
+  },
+  "feature_rates": {
+    "has_english_abstract": 0.9318181818181818,
+    "has_keywords": 0.9431818181818182,
+    "has_related_work": 0.8068181818181818,
+    "has_method": 0.8409090909090909,
+    "has_experiment": 0.8863636363636364,
+    "has_conclusion": 0.9090909090909091,
+    "has_biography": 0.2727272727272727,
+    "has_threat_model": 0.07954545454545454,
+    "has_limitations": 0.14772727272727273,
+    "has_reproducibility": 0.06818181818181818,
+    "has_baseline": 0.10227272727272728,
+    "has_environment": 0.23863636363636365,
+    "has_metrics": 0.5568181818181818,
+    "abstract_has_number": 0.5681818181818182
+  },
+  "recent_empirical_2024_2026": {
+    "n": 37,
+    "pages": {
+      "n": 37,
+      "min": 8,
+      "median": 16,
+      "mean": 17.37837837837838,
+      "max": 28
+    },
+    "references": {
+      "n": 37,
+      "min": 5,
+      "median": 15,
+      "mean": 18.135135135135137,
+      "max": 38
+    },
+    "figures": {
+      "n": 37,
+      "min": 0,
+      "median": 5,
+      "mean": 7.162162162162162,
+      "max": 19
+    },
+    "tables": {
+      "n": 37,
+      "min": 0,
+      "median": 3,
+      "mean": 3.135135135135135,
+      "max": 11
+    },
+    "feature_rates": {
+      "has_english_abstract": 1.0,
+      "has_keywords": 1.0,
+      "has_related_work": 0.7837837837837838,
+      "has_method": 0.8648648648648649,
+      "has_experiment": 1.0,
+      "has_conclusion": 1.0,
+      "has_biography": 0.32432432432432434,
+      "has_threat_model": 0.16216216216216217,
+      "has_limitations": 0.1891891891891892,
+      "has_reproducibility": 0.16216216216216217,
+      "has_baseline": 0.21621621621621623,
+      "has_environment": 0.2972972972972973,
+      "has_metrics": 0.6486486486486487,
+      "abstract_has_number": 0.7027027027027027
+    }
+  },
+  "by_year": {
+    "2020": {
+      "n": 15,
+      "pages": {
+        "n": 15,
+        "min": 3,
+        "median": 16,
+        "mean": 15.666666666666666,
+        "max": 31
+      },
+      "references_nonzero": {
+        "n": 12,
+        "min": 12,
+        "median": 21.0,
+        "mean": 23.5,
+        "max": 52
+      },
+      "empirical_or_system": 12
+    },
+    "2021": {
+      "n": 14,
+      "pages": {
+        "n": 14,
+        "min": 9,
+        "median": 17.5,
+        "mean": 16.714285714285715,
+        "max": 25
+      },
+      "references_nonzero": {
+        "n": 12,
+        "min": 9,
+        "median": 21.0,
+        "mean": 21.833333333333332,
+        "max": 38
+      },
+      "empirical_or_system": 9
+    },
+    "2022": {
+      "n": 11,
+      "pages": {
+        "n": 11,
+        "min": 8,
+        "median": 15,
+        "mean": 16.727272727272727,
+        "max": 28
+      },
+      "references_nonzero": {
+        "n": 11,
+        "min": 12,
+        "median": 22,
+        "mean": 25.545454545454547,
+        "max": 79
+      },
+      "empirical_or_system": 10
+    },
+    "2023": {
+      "n": 10,
+      "pages": {
+        "n": 10,
+        "min": 15,
+        "median": 17.5,
+        "mean": 18.6,
+        "max": 30
+      },
+      "references_nonzero": {
+        "n": 10,
+        "min": 9,
+        "median": 15.0,
+        "mean": 18.7,
+        "max": 35
+      },
+      "empirical_or_system": 9
+    },
+    "2024": {
+      "n": 13,
+      "pages": {
+        "n": 13,
+        "min": 8,
+        "median": 19,
+        "mean": 17,
+        "max": 28
+      },
+      "references_nonzero": {
+        "n": 13,
+        "min": 5,
+        "median": 15,
+        "mean": 17.923076923076923,
+        "max": 37
+      },
+      "empirical_or_system": 13
+    },
+    "2025": {
+      "n": 16,
+      "pages": {
+        "n": 16,
+        "min": 11,
+        "median": 16.0,
+        "mean": 17.125,
+        "max": 28
+      },
+      "references_nonzero": {
+        "n": 16,
+        "min": 10,
+        "median": 19.5,
+        "mean": 19.3125,
+        "max": 38
+      },
+      "empirical_or_system": 16
+    },
+    "2026": {
+      "n": 9,
+      "pages": {
+        "n": 9,
+        "min": 9,
+        "median": 15,
+        "mean": 17.444444444444443,
+        "max": 26
+      },
+      "references_nonzero": {
+        "n": 8,
+        "min": 6,
+        "median": 15.0,
+        "mean": 16.125,
+        "max": 37
+      },
+      "empirical_or_system": 8
+    }
+  }
+}

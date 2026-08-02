@@ -33,6 +33,7 @@
 #include "coord.h"
 #include "rinex_catalog.h"
 #include "usrp_wrapper.h"
+#include "iq_recorder.h"
 #include "main_gui.h"
 #include "cuda/cuda_runtime_info.h"
 #include "gnss_rx.h"
@@ -176,6 +177,7 @@ static void fast_exit_now(int code, const char *reason)
     gnss_rx_cancel_fast();
     wifi_rid_stop_fast();
     ble_rid_stop_fast();
+    iq_recorder_stop();
     usrp_close_fast();
 
     struct timespec t1;
@@ -532,6 +534,8 @@ static void usage(const char *p)
     puts("  --file-delete         刪除佇列中最後一段待執行軌跡");
     puts("  --start               (可選) 與 GUI START 同功能");
     puts("  --stop                (可選) 與 GUI STOP 同功能，立即中斷並清空路徑/座標");
+    puts("  --record-iq           啟用單次 START-to-STOP IQ .bin 備份");
+    puts("  --no-record-iq        停用 IQ 備份（預設）");
     puts("  --help                顯示說明");
     puts("  --exit                立即退出程式");
     puts("  熱鍵 s                執行中立即 STOP（TTY 逐鍵模式）");
@@ -681,18 +685,10 @@ static double mode_min_fs_hz(uint8_t signal_mode)
     return RF_BDS_ONLY_MIN_FS_HZ;
 }
 
-static double clamp_fs_to_mode_grid(double fs_hz, uint8_t signal_mode)
+static double clamp_fs_to_mode_minimum(double fs_hz, uint8_t signal_mode)
 {
-    const double step = RF_FS_STEP_HZ;
     const double min_fs = mode_min_fs_hz(signal_mode);
-    if (fs_hz < min_fs) fs_hz = min_fs;
-
-    double k = floor(fs_hz / step + 0.5);
-    if (k < 1.0) k = 1.0;
-    fs_hz = k * step;
-
-    if (fs_hz < min_fs) fs_hz = min_fs;
-    return fs_hz;
+    return (fs_hz < min_fs) ? min_fs : fs_hz;
 }
 
 static void apply_mode_if_offsets(uint8_t signal_mode)
@@ -798,6 +794,7 @@ static void set_cfg_defaults(sim_config_t *cfg)
     cfg->duration = 1;
     cfg->seed = 1;
     cfg->byte_output = true;
+    cfg->record_iq = env_truthy("GNSS_IQ_RECORD") ? true : false;
     cfg->meo_only = false;
     cfg->single_prn = 0;
     cfg->prn37_only = false;
@@ -846,6 +843,16 @@ static int parse_line_command(char *line, sim_config_t *cfg, bool *llh_set, line
         }
         if (strcmp(t, "--file-delete") == 0 || strcmp(t, "u") == 0 || strcmp(t, "U") == 0) {
             cmd->file_delete = true;
+            continue;
+        }
+        if (strcmp(t, "--record-iq") == 0) {
+            cfg->record_iq = true;
+            puts("[cfg] IQ 備份已啟用，將於下一次 START 建立檔案");
+            continue;
+        }
+        if (strcmp(t, "--no-record-iq") == 0) {
+            cfg->record_iq = false;
+            puts("[cfg] IQ 備份已停用");
             continue;
         }
         if (strcmp(t, "--help") == 0 || strcmp(t, "h") == 0 || strcmp(t, "H") == 0) {
@@ -1195,6 +1202,7 @@ static void stop_and_reset_runtime_state(sim_config_t *cfg,
                                          bool *usrp_scheduled,
                                          double hold_llh[3])
 {
+    iq_recorder_stop();
     if (running) *running = false;
     g_runtime_running = 0;
     g_runtime_path_busy = 0;
@@ -1287,6 +1295,13 @@ int main(int argc, char *argv[])
 
     sim_config_t cfg;
     set_cfg_defaults(&cfg);
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--record-iq") == 0) {
+            cfg.record_iq = true;
+        } else if (strcmp(argv[i], "--no-record-iq") == 0) {
+            cfg.record_iq = false;
+        }
+    }
     map_gui_set_control_defaults(&cfg);
     map_gui_set_screen_index(gui_screen_index);
 
@@ -1670,7 +1685,7 @@ int main(int argc, char *argv[])
             map_gui_get_control_config(&preview_cfg, &g_target_cn0);
             preview_cfg.signal_mode = normalize_signal_mode(preview_cfg.signal_mode, preview_cfg.signal_gps);
             preview_cfg.signal_gps = (preview_cfg.signal_mode == SIG_MODE_GPS);
-            preview_cfg.fs = clamp_fs_to_mode_grid(preview_cfg.fs, preview_cfg.signal_mode);
+            preview_cfg.fs = clamp_fs_to_mode_minimum(preview_cfg.fs, preview_cfg.signal_mode);
 
             {
                 find_latest_rinex_paths(cfg.rinex_file_bds, sizeof(cfg.rinex_file_bds),
@@ -1768,7 +1783,7 @@ int main(int argc, char *argv[])
             map_gui_get_control_config(&cfg, &g_target_cn0);
             cfg.signal_mode = normalize_signal_mode(cfg.signal_mode, cfg.signal_gps);
             cfg.signal_gps = (cfg.signal_mode == SIG_MODE_GPS);
-            cfg.fs = clamp_fs_to_mode_grid(cfg.fs, cfg.signal_mode);
+            cfg.fs = clamp_fs_to_mode_minimum(cfg.fs, cfg.signal_mode);
             apply_mode_if_offsets(cfg.signal_mode);
 
             if (launch_requested && cfg.interference_selection != 2) {
@@ -1959,6 +1974,13 @@ int main(int argc, char *argv[])
             reset_signal_engine_state();
             runtime_abort_clear();
 
+            if (cfg.record_iq) {
+                const int record_rc = iq_recorder_start(&cfg, tx_freq);
+                if (record_rc < 0) {
+                    gui_report_alert(1, "[IQ] 無法建立錄製檔，模擬仍會繼續");
+                }
+            }
+
             hold_llh[0] = cfg.llh[0];
             hold_llh[1] = cfg.llh[1];
             hold_llh[2] = cfg.llh[2];
@@ -1989,7 +2011,7 @@ int main(int argc, char *argv[])
         map_gui_get_control_config(&cfg, &g_target_cn0);
         cfg.signal_mode = normalize_signal_mode(cfg.signal_mode, cfg.signal_gps);
         cfg.signal_gps = (cfg.signal_mode == SIG_MODE_GPS);
-        cfg.fs = clamp_fs_to_mode_grid(cfg.fs, cfg.signal_mode);
+        cfg.fs = clamp_fs_to_mode_minimum(cfg.fs, cfg.signal_mode);
         apply_mode_if_offsets(cfg.signal_mode);
 
         if (cmd.file_delete) {
@@ -2107,6 +2129,7 @@ int main(int argc, char *argv[])
     rid_rx_stop();
     wifi_rid_stop();
     ble_rid_stop();
+    iq_recorder_stop();
     if (gui_started) stop_map_gui();
     if (usrp_ready) usrp_close();
     if (simulator_ready) cleanup_simulator();

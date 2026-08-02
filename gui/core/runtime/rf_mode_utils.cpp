@@ -50,18 +50,7 @@ double mode_tx_center_hz(uint8_t signal_mode) {
   return RF_BDS_ONLY_CENTER_HZ;
 }
 
-double snap_fs_to_mode_grid_hz(double fs_hz, uint8_t signal_mode) {
-  const double step = RF_FS_STEP_HZ;
+double clamp_fs_to_mode_minimum_hz(double fs_hz, uint8_t signal_mode) {
   const double min_fs = mode_min_fs_hz(signal_mode);
-  if (fs_hz < min_fs)
-    fs_hz = min_fs;
-
-  double k = std::round(fs_hz / step);
-  if (k < 1.0)
-    k = 1.0;
-  fs_hz = k * step;
-
-  if (fs_hz < min_fs)
-    fs_hz = min_fs;
-  return fs_hz;
+  return (fs_hz < min_fs) ? min_fs : fs_hz;
 }

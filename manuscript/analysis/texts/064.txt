@@ -1,0 +1,1368 @@
+               Special Issue - Post-Quantum Cryptography             Communications_of_the_CCISA
+                                                                        Vol._31__No._1__Feb._2025
+
+
+
+
+Ciphertext-Policy Attribute-Based Proxy Re-Encryption with Non-
+                   Interactivity from Lattices
+                          Er-Shuo Zhuang1, Ya-Chih Chang2, Chun-I Fan1,2,3*
+    1
+     Information Security Research Center, National Sun Yat-sen University, Kaohsiung, Taiwan,
+        2
+          Department of Computer Science and Engineering, National Sun Yat-sen University,
+    Kaohsiung, Taiwan, 3Intelligent Electronic Commerce Research Center, National Sun Yat-sen
+                                   University, Kaohsiung, Taiwan
+                     1
+                       zhaunges@gmail.com, 2yachihchang1104@gmail.com,
+                      3*
+                         cifan@mail.cse.nsysu.edu.tw (Corresponding author)
+
+
+Abstract
+     Attribute-based encryption (ABE) is suitable for one-to-many encryption scenarios. In
+ABE, the encryptor can perform encryption by specifying the attributes of the recipients.
+However, along with the gradual increase in data encryption applications, it is required to
+transform access permissions of ciphertexts in some scenarios. Therefore, how to efficiently
+convert ciphertext has become an important issue. Furthermore, with the development of
+quantum computers, new encryption schemes need to be resistant to quantum computer attacks.
+In quantum-resistant ABE schemes, it is not easy to change the access structure of a ciphertext.
+To solve those issues, we propose a ciphertext-policy attribute-based proxy re-encryption
+scheme with non-interactivity from lattices. The proposed scheme combines proxy re-
+encryption with ABE to enhance the convenience of sharing encrypted data in the cloud. In
+addition to being able to resist quantum attacks, the proposed scheme also provides collusion-
+resistance, multi-hop re-encryption, and non-interactivity to increase the practicality. Finally, we
+give formal security proofs for the proposed scheme under the D-LWE problem.
+
+
+Keywords: Lattice-Based Cryptography, Attribute-Based Encryption, Proxy Re-
+Encryption, Collusion-Resistance, Non-Interactivity, Multi-Hop.
+
+
+
+
+*
+    Corresponding author.
+                                                     1
+             Special Issue - Post-Quantum Cryptography               Communications_of_the_CCISA
+                                                                         Vol._31__No._1__Feb._2025
+
+
+
+
+1 Introduction
+
+     Rapid technological advancements have resulted in considerable growth in information
+processing requirements; thus, cloud services have been introduced to reduce the
+computational and storage costs associated with these requirements. A public-key
+cryptosystem is a common tool for protecting the privacy of cloud users and the
+confidentiality of their data. The encryption scheme of such a system has various forms; for
+example, functional encryption involves encryption with a specific function, such as identity-
+based encryption and attribute-based encryption (ABE). Ciphertext-policy ABE is
+particularly advantageous in an environment with a frequently changing authority.
+
+
+    In 1994, Shor proposed a quantum algorithm that solves mathematical problems with large
+prime factors in polynomial time [17]. This algorithm threatens cryptosystems based on
+mathematical problems and can destroy such systems if the computational capacity of quantum
+computers improves to a certain level, which can considerably undermine data confidentiality.
+Recent research on ciphertext-policy attribute-based proxy re-encryption (CP-ABPRE) has
+predominantly focused on developing discrete logarithm problems for cryptography. To resist
+attacks from future quantum computers, scholars have increasingly studied cryptosystems
+resistant to quantum computation and have termed this area of study as Post-Quantum
+Cryptography (PQC). Of all cryptosystems, researchers are particularly interested in lattice-
+based cryptography because it offers various forms of functional computation and a flexible
+structure. In early July 2022, the US National Institute of Standards and Technology released
+the result of the third round of its PQC Standardization Process, and three of the final four
+standard algorithms were lattice-based.
+      With advances in PQC research, various lattice-based cryptographic primitives have been
+proposed for use in the establishment of PQC systems. In 1996, Ajtai proposed the first one-way
+collision-resistant function based on short-integer solutions (SIS) [1]. In the following year, Ajtai
+and Dwork verified that the worst-case hardness of short-integer-solution-based lattice problems
+equals the average-case hardness of SIS [3]. In 2005, Regev proposed the learning with errors
+(LWE) problem [16] and proved that its hardness is identical to the worst-case hardness of two
+lattice problems, namely the gap shortest vector problem (GapSVP) and the shortest independent
+vector problem. The LWE problem is widely considered a universal cryptographic primitive,
+and several lattice-based schemes based on the LWE problem have been proposed, such as an
+LWE-based, identity-based encryption scheme with a trapdoor function (proposed by Gentry et
+al. in 2008) [9] and a lattice-based ABE scheme (proposed by Boneh in 2013) [4].
+
+                                                     2
+            Special Issue - Post-Quantum Cryptography              Communications_of_the_CCISA
+                                                                       Vol._31__No._1__Feb._2025
+
+
+
+
+      Different features can be added to ABE to adapt to the requirements of various settings. For
+example, for User A to share a piece of encrypted data with User B (whose attributes do not
+satisfy the access structure), User A must convert the data encrypted using their public key into
+ciphertext encrypted using User B’s public key. The simplest approach for achieving this
+requirement involves User A decrypting the data before encrypting them by using User B’s
+public key to generate the ciphertext. To reduce computational costs, Liang et al. combined ABE
+with conventional proxy re-encryption (PRE) and proposed attribute-based PRE (ABPRE) in
+2009 [12]. In ABPRE, a data owner generates a conversion key for the proxy to translate the
+ciphertext such that the ciphertext is made accessible to a group of data receivers without
+revealing the plaintext to the proxy or disclosing the data owner’s key. Moreover, CP-ABPRE
+is suitable for managing encrypted data in a company. This scheme is particularly efficient and
+practical in situations in which a supervisor must delegate an encrypted file to its secretaries
+with different access levels (Figure 1) because the proxy can convert the file to a format that is
+within the decryption authority of the secretaries.
+
+
+
+
+                         Figure 1: The CP-ABPRE Scenario
+
+
+      In the proposed manuscript, a CP-ABPRE scheme was developed. This scheme can be
+implemented in cloud environments and achieves high efficiency in ciphertext conversion
+because of its ciphertext-policy ABE and PRE components, respectively. The developed
+CP-ABPRE scheme enables the convenient sharing of encrypted data and has strong
+resistance to attacks by quantum algorithms because of its lattice-based structure. Although
+lattice-based CP-ABPRE schemes have been proposed in the literature, the proposed scheme
+
+                                                   3
+            Special Issue - Post-Quantum Cryptography              Communications_of_the_CCISA
+                                                                      Vol._31__No._1__Feb._2025
+
+
+
+
+added several useful features, including collusion-resistance, noninteractivity, multi-hop
+behavior, and proxy invisibility, to the proposed scheme to facilitate the generation of re-
+encryption keys without the assistance of third parties. In addition, the proposed scheme
+overcomes the problem of increases in error terms with increases in the number of conversions.
+Finally, the size of an original ciphertext is equal to a re-encrypted ciphertext. The
+proposed scheme also enables access control, which increases the flexibility and efficiency of
+sharing encrypted data in a proxy server (cloud server).
+
+
+1.1 Contributions
+
+
+     The proposed scheme is a CP-ABPRE scheme that first simultaneously achieves the
+following features:
+
+
+       •   To resist quantum attacks, the scheme is lattice-based.
+       •   It supports multi-hop re-encryption, allowing for more than one re-encryption
+           operation. This feature enhances the ease of sharing encrypted data by increasing the
+           number of re-encryption operations.
+       •   This scheme is non-interactive, which reduces the transmission and communication
+           costs in the generation of re-encryption keys.
+       •   The proposed CP-ABPRE scheme provides AND-gate and OR-gate operations for
+           access control based on a tree access structure, which offers high flexibility in fine-
+           grained access control.
+       •   With collusion-resistance, adversaries cannot decrypt unauthorized ciphertext
+           through collusion.
+       •   The proposed scheme has proxy invisibility. A single decryption algorithm can
+           process the ciphertext generated directly by the data owner and the re-encrypted
+           ciphertext without users knowing which.
+       •   The scheme is proved to reach indistinguishability under chosen-plaintext attack
+           (IND-CPA) security under the LWE assumption.
+
+
+2. Related Works
+
+   This section introduces some identity-based PRE (IB-PRE) schemes, attribute-based
+PRE(AB-PRE), and ciphertext-policy AB-PRE (CP-ABPRE) schemes.
+
+
+                                                   4
+            Special Issue - Post-Quantum Cryptography               Communications_of_the_CCISA
+                                                                       Vol._31__No._1__Feb._2025
+
+
+
+
+2.1. Related Works
+
+
+     Singh et al. proposed two IB-PRE schemes in 2020 [18]. The difference between the two
+schemes lies in their transferability, with one of them (named “IB-PRE+”) being non-
+transferable and allowing only the delegator to execute the algorithm for re-encryption key
+generation; the other scheme lacks accuracy. In addition, the IB-PRE+ scheme uses a random
+number to control the direction of re-encryption and employs two levels of ciphertext to achieve
+non-transferability. To ensure non-transferability, this scheme limits the authority to execute the
+re-encryption algorithm to only the delegator.
+      Dutta et al. proposed several IB-PRE schemes and termed the ones with unidirectionality
+as “IB-uPRE” schemes. They proposed the first IB-uPRE scheme in 2020 [6] and then proposed
+another one in the following year to address the first scheme’s lack of collusion safety [7], with
+both schemes being unidirectional and single-hop schemes. The re-encryption key generation
+structures of these schemes are similar to those of the IB-PRE schemes of Singh et al. Moreover,
+after some modifications, the re-encryption key generation structures of the schemes of Dutta et
+al. do not exhibit the accuracy problem. However, although the original and re-encrypted
+ciphertexts have an equal size in these schemes, the computations involved in decrypting the
+two types of ciphertext are different; thus, the decryption algorithm must distinguish the type of
+ciphertext before performing decryption. In addition, only one re-encryption operation is
+allowed in the aforementioned schemes of Dutta et al.
+
+
+2.2. AB-PRE-Schemes
+
+
+     In 2021, Liang et al. proposed the first attribute-based conditional PRE schemes based on
+the LWE assumption [13]. They proposed two unidirectional schemes, one of which is a single-
+hop scheme and the other a multi-hop scheme. The multi-hop scheme consists of a Boolean
+circuit as the access structure, a fully key-homomorphic encryption algorithm, and a key-
+switching algorithm. Given that each user has their public key in this scheme, the transfer of
+access to a ciphertext involves the delegator designating the users to be authorized and their
+access level and defining access limitations during re-encryption. Nevertheless, the lack of
+master and private keys in the scheme suggests that the generation of users’ public and private
+keys requires only the public parameters.
+     Yao et al. proposed a unidirectional, single-hop, conditional attribute-based PRE scheme
+[21] and established an honest re-encryption attacks (HRA) security model for this scheme. The
+aforementioned scheme is composed of two encryption algorithms, one of which generates the
+
+                                                    5
+             Special Issue - Post-Quantum Cryptography                Communications_of_the_CCISA
+                                                                         Vol._31__No._1__Feb._2025
+
+
+
+
+original ciphertext (first-level ciphertext) and the other of which generates the re-encrypted
+ciphertext (second-level ciphertext). When the access structure and conditions are satisfied, the
+re-encrypted ciphertext can be converted into the original ciphertext. Therefore, although the
+proposed AB-PRE scheme is based on the ABE component of Yao et al.’s scheme, the two
+schemes differ in that the second- and first-level ciphertexts are the input and output, respectively,
+of the re-encryption algorithm of the scheme of Yao et al.
+     In 2021, Luo et al. proposed the first key-policy attribute-based PRE scheme based on the
+LWE assumption [14]. This scheme is a multi-hop scheme, exhibits unidirectionality, employs
+a Boolean circuit as its access structure, and adopts a fully key-homomorphic encryption
+algorithm. However, because the encryption and decryption operations require attributes and
+because the input attributes of the decryption algorithm are determined by the encryptor, the
+scheme requires the disclosure of user attribute sets. Moreover, the aforementioned multi-hop
+scheme limits the number of re-encryption operations.
+     Susilo et al. proposed another key-policy attribute-based PRE scheme [19], which is a
+single-hop unidirectional scheme, and established an HRA security model for this scheme. The
+encryption structure of this scheme is similar to that of the scheme of Luo et al. [14]. However,
+in contrast to schemes that adopt encryption key generation algorithms, the scheme of Susilo et
+al. embeds the delegator’s private key into the re-encryption key by using a switching algorithm,
+which increases the size of the re-encryption key and thus increases the errors resulting from
+decrypting and re-encrypting ciphertexts.
+
+
+2.3. CP-ABPRE Schemes
+
+
+    Zhang et al. proposed a CP-ABPRE scheme in 2018 [22]. This scheme is a single-hop,
+unidirectional, and non-interactive scheme and uses a linear secret-sharing scheme (LSSS) as
+the access structure. However, this CP ABPRE scheme relies on a ring structure in which
+commutative multiplication is performed for re-encryption and is based on a scheme developed
+by Fun et al. [8]. The ciphertext structure in the CP-ABPRE scheme of Zhang et al. differs from
+those in LWE-based schemes, which protect the sent message only by adding an error, in that it
+multiplies the error by a public parameter. However, the ciphertext error term used in the scheme
+of Zhang et al. can be eliminated by attacks designed by Chen et al. [5]; thus, this scheme is not
+secure against chosen plaintext attacks.
+    Li et al. proposed a CP-ABPRE scheme based on the LWE assumption [10], which uses a
+key-switching algorithm in conjunction with LWE problems to transfer re-encrypted keys and
+employs positive and negative attributes in the access structure to facilitate AND-gate
+
+                                                     6
+            Special Issue - Post-Quantum Cryptography              Communications_of_the_CCISA
+                                                                       Vol._31__No._1__Feb._2025
+
+
+
+
+computation. However, because a trusted third party is required to generate re-encryption keys,
+this scheme does not satisfy the fundamental requirement of noninteractivity in PRE. Moreover,
+the access structure of the scheme is not embedded in the ciphertext; instead, a ciphertext is
+generated in accordance with the presence or absence of each attribute, which is denoted using
+a positive or negative sign, respectively. Therefore, the scheme allows for only one re-encryption
+operation because a ciphertext that is re-encrypted twice is identical to the original ciphertext.
+     In 2022, Li et al. proposed a CP-ABPRE scheme based on ring LWE [11]. This scheme is
+a single-hop and unidirectional scheme, has a threshold access structure, and facilitates the
+concurrent encryption of multiple bits through its ring structure. However, the aforementioned
+scheme prevents expansion to multi-hop re-encryption and involves interactive PRE because of
+its requirement of collaboration between a trusted third party and the user to generate a re-
+encryption key.
+     Jinqiu et al. proposed a CP-ABPRE based on the LWE assumption [20] in 2024. This
+scheme is a multi-hop, unidirectional, and non-interactive scheme and uses an LSSS scheme as
+the access structure.
+     It is worth noting that none of these CP-ABPRE schemes [10, 11, 20, 22] are resistant to
+collusion attacks. In those schemes, users with the same attributes will obtain the same
+decryption key. This would enable malicious attackers to collude to decrypt unauthorized
+ciphertext. Therefore, those schemes are not suitable for environments with high security
+requirements. To achieve collusion-resistance, we apply the method of Zhuang et al.’s scheme
+[23] in the proposed scheme.
+
+
+3. Preliminaries
+
+     This section introduces the background knowledge of the technology used in the proposed
+scheme. First, the lattice and hard problems will be defined, and then the core technology used
+in the proposed scheme will be introduced. Finally, the system model and security model will
+be defined.
+      In this section, lowercase and uppercase bold letters are used to denote column vectors and
+matrices, respectively. For example, 𝐚𝑇 and 𝐀𝑇 refer to the transposes of vector 𝑎 and matrix
+𝐴 , respectively; (𝐚1 — 𝐚2 ) or [𝐀1 𝐀 2 ] denote two column vectors or matrices; and ∥ 𝐚 ∥
+represents the length of a vector. ℤ𝑞 represents the set of integers modulo 𝑞.
+
+
+3.1. Lattice
+
+
+                                                   7
+             Special Issue - Post-Quantum Cryptography                    Communications_of_the_CCISA
+                                                                             Vol._31__No._1__Feb._2025
+
+
+
+
+     Definition 3.1. A lattice Λ of dimension m is a set of all integer linear combinations of
+linearly independent vectors 𝐚1 , 𝐚2 , ..., 𝐚𝑛 ∈ ℤ𝑚 .
+                                              𝑛
+                                    Λ = {∑        𝑥𝑖 𝐚𝑖 | 𝑥𝑖 ∈ ℤ}
+                                              𝑖=1
+
+
+      Among them, the integer m is the dimension of the lattice Λ, the integer n is the rank of the
+lattice Λ, and the set of vectors {𝐚1 , 𝐚2 , ..., 𝐚𝑛 } is the basis of the lattice 𝛬, and can also be
+determined by the matrix 𝐀 = [𝐚1 , 𝐚2 , ..., 𝐚𝑛 ] represents it.
+     In addition, the lattice Λ can satisfy 𝑞ℤ𝑚 ⊆ 𝛬 ⊆ ℤ𝑚 under some integers 𝑞, it can be
+called 𝑞 − 𝑎𝑟𝑦. Two common lattice types are introduced below.
+
+                             Λ⊥𝑞 (𝐀) ∶= {𝐱 ∈ ℤ𝑚 | 𝐀𝐞 = 0 𝑚𝑜𝑑 𝑞},
+
+                             Λ𝐮𝑞 (𝐀) ∶= {𝐱 ∈ ℤ𝑚 | 𝐀𝐱 = 𝐮 𝑚𝑜𝑑 𝑞}.
+
+
+3.2. Discrete Gaussians
+
+
+     Definition 3.2. For an arbitrary positive Gaussian parameter 𝑟 ∈ ℝ+ and an arbitrary
+vector 𝑐 ∈ ℝ𝑛 , the parameters and center of a discrete Gaussian distribution are defined
+respectively as:
+
+                                             ∀𝑦 ∈ ℝ𝑛 ,
+
+                                      𝜌𝑟,𝒄 (Λ) = ∑ 𝜌𝑟,𝒄 (𝐲),
+                                                    𝑦∈𝐋
+
+
+                                                          ∥ 𝐲 − 𝑐 ∥2
+                                 𝜌𝑟,𝑐 (𝐲) = 𝑒𝑥𝑝(−𝜋                   ).
+                                                              𝑟2
+
+    If 𝑐 is the origin or 𝑟 = 1, the subscript of the parameter 𝜌𝑟,𝑐 can be omitted.
+Definition 3.3. For any 𝑐 ∈ ℝ𝑛 , 𝑟 ∈ ℝ+ and a lattice Λ of dimension 𝑛 , the discrete
+Gaussian distribution on the lattice is defined as follows.
+
+                                                              𝜌𝑟,𝑐 (𝐲)
+                                 ∀𝑦 ∈ ℝ𝑛 , 𝐷𝐋,𝑟,𝐜 (𝒚) =
+                                                              𝜌𝑟,𝑐 (𝛬)
+
+
+
+
+3.3. Inhomogeneous Short Integer Solution
+                                                      8
+            Special Issue - Post-Quantum Cryptography              Communications_of_the_CCISA
+                                                                       Vol._31__No._1__Feb._2025
+
+
+
+
+     The Inhomogeneous Short Integer Solution (ISIS) problem is a well-known hard problem
+on lattices. No known quantum algorithm can solve the ISIS problem. It is defined as follows:
+Definition 3.4. Given an integer 𝑞, a random matrix 𝐀 ∈ ℤ𝑛×𝑚 , a target vector 𝐮 ∈ ℤ𝑛 , and
+a parameter 𝛽 ∈ ℝ, find a non-zero vector 𝐞 ∈ ℤ𝑚 , such that 𝐀𝐞 = 𝐮 mod 𝑞 and ∥ 𝐞 ∥
+≤ 𝛽.
+
+
+3.4. Decisional Learning with Errors
+
+
+     In addition to being a well-known hard problem on lattices, the Decision Learning with
+Errors (D-LWE) problem is also used in many fields of cryptography. Given two oracles 𝒪𝑠
+and 𝒪$ , the D-LWE problem is defined as follows:
+
+      ⚫   𝒪𝑠 : A pseudo-random sampler, outputs (𝐚𝑖 , 𝑏𝑖 ) = (𝐚𝑖 , 𝐚𝑇𝑖 𝐬 + 𝑥𝑖 ) ∈ ℤ𝑛𝑞 × ℤ𝑞 , where
+          𝑥𝑖 is sampled from distribution 𝜒, 𝑠 ∈ ℤ𝑛𝑞 is a fixed secret vector among all samples,
+          and 𝐚𝑖 ∈ ℤ𝑛𝑞 is a uniform random vector.
+      ⚫   𝒪$ : A truely random sampler, outputs uniformly random (𝐚𝑖 , 𝑏𝑖 ) ∈ ℤ𝑛𝑞 × ℤ𝑞 .
+
+Definition 3.5. Decision Learning with Error (D-LWE). Given a prime 𝑞, a positive integer
+𝑛 a distribution 𝜒 , and a polynomial number of samples (𝐚𝑖 , 𝑏𝑖 ) ∈ ℤ𝑛𝑞 × ℤ𝑞 from an
+unspecified oracle 𝒪, distinguish whether 𝒪 is either 𝒪𝑠 or 𝒪$ .
+
+      The advantage of a polynomial-time adversary 𝐴 to win the D-LWE problem is defined
+as:
+
+      Definition 3.6. 𝐴𝑑𝑣𝐷−𝐿𝑊𝐸 (𝐴) = |𝑃𝑟[𝐴𝒪𝑠 = 1] − 𝑃𝑟[𝐴𝒪$ = 1]|
+
+Definition 3.7. D-LWE Assumption. There is no polynomial-time adversary 𝐴 that can win
+the D-LWE problem with a non-negligible advantage.
+
+
+3.5. Trapdoor Functions
+
+
+      There are two types of methods for generating trapdoors. Ajtai proposed trapdoor functions
+based on anti-collision hash functions, which are type-1 trapdoor functions [2]. Their security is
+built on the short integer solution problem. The type-2 trapdoor functions are proposed by Regev
+[16], and their security is built on the LWE problem. Then, Micciancio and Peikert proposed
+more efficient type-2 trapdoor functions [15]. The proposed scheme uses the type-2 trapdoor
+
+                                                   9
+            Special Issue - Post-Quantum Cryptography                Communications_of_the_CCISA
+                                                                        Vol._31__No._1__Feb._2025
+
+
+
+
+functions, and they are defined here. Before introducing the type-2 functions, a special matrix
+that is used in the trapdoor functions is defined as follows, where 𝑘 = ⌈log 𝑞⌉
+
+
+                                𝐠 𝑇 ∶= [1 2 4 … 2𝑘−1 ] ∈ ℤ1×𝑘
+                                                          𝑞
+
+
+                                         𝐠𝑇    𝟎     ⋯    𝟎
+                                               𝐠𝑇
+                                   𝐆: = 𝟎            𝟎     ⋮ ∈ ℤ𝑛×𝑛𝑘
+                                                                𝑞
+                                          ⋮    𝟎     ⋱    𝟎
+                                       [ 𝟎     ⋯     𝟎    𝐠𝑇 ]
+
+                                                                 ′
+Definition 3.8. GenTrap(𝐀 ,H). Given a matrix 𝐀 ∈ ℤ𝑛×𝑚        𝑞     and an invertible matrix 𝑯 ∈
+  𝑛×𝑛                                                  𝑚′ × 𝑑
+ℤ𝑞      as input, randomly generate a matrix 𝐑 ∈ ℤ             from a discrete Gaussian distribution
+                                            𝑛×𝑚
+𝒟, and output 𝐀 = (𝐀|𝐇𝐆 − 𝐀𝐑) ∈ ℤ𝑞 , where 𝑚 = 𝑚′ + 𝑑. Then, 𝐑 is a trapdoor of
+Λ⊥q (𝐀), and 𝐇 is a tag. At the same time, this algorithm can ensure that the Euclidean length
+of 𝐑 must be less than or equal to √𝑚 · 𝑑(√log 𝑞).
+      Given (𝐀, 𝐀, 𝐇, 𝐆), the difficulty of finding a trapdoor 𝐑 is equivalent to solving the ISIS
+problem, which means that the attacker needs to find a small matrix 𝐘 such that 𝐀𝐘 = 𝐀𝐑.
+                                                                              ′
+Definition 3.9. SampleD (𝐑, 𝐀, 𝐇, 𝐮, σ) . Given a trapdoor 𝐑 ∈ ℤ𝑚 × 𝑑 , a matrix 𝑨 =
+(𝐀|𝐇𝐆 − 𝐀𝐑) , an invertible matrix 𝐇 ∈ ℤ𝑛×𝑛   𝑞   , a target vector 𝐮 ∈ ℤ𝑛𝑞 and a Gaussian
+parameter 𝜎 as input, output a small vector 𝐱 ∈ ℤ𝑚 such that 𝐀𝐱 = 𝐮 𝑚𝑜𝑑 𝑞.
+    The details of generating the vector x is presented as follows:
+
+     ⚫    First, a Gaussian perturbation vector 𝐩 ∈ ℤ𝑚 is randomly selected, where the vector
+          can be split into two parts:
+                                  𝐩𝟏
+                             𝐩 = [𝐩 ] , where 𝐩𝟏 ∈ ℤ𝑚′ and 𝐩𝟐 ∈ ℤ𝑑 .
+                                     𝟐
+
+
+     ⚫    Compute 𝐯 by the following steps:
+                                 𝐲𝟏 = 𝐀(𝐩𝟏 − 𝐑𝐩𝟐 ) ∈ ℤ𝑛𝑞 ,
+                                 𝐲𝟐 = 𝐆𝐩𝟐 ∈ ℤnq ,
+
+                                      𝐯 = 𝐇 −1 (𝐮 − 𝐲𝟏 ) − 𝐲2
+                                        = 𝐇 −1 (𝐮 − 𝐀𝐩) ∈ ℤ𝑛𝑞 .
+
+     ⚫    Choose a vector 𝐳 ∈ Λvq (𝐆).
+                       𝐑
+     ⚫    Compute 𝒚 = [ ].
+                       𝐈𝑑
+     ⚫    Compute 𝐱 = 𝐩 + 𝐲 ∈ Λ𝐮𝑞 (𝐀).
+                                                    10
+             Special Issue - Post-Quantum Cryptography               Communications_of_the_CCISA
+                                                                         Vol._31__No._1__Feb._2025
+
+
+
+
+Definition 3.10. 𝐃𝐞𝐥𝐓𝐫𝐚𝐩(𝐀′ = [𝐀|𝐀 𝟏 ], 𝐑, 𝐇′, σ) . Givenamatrix 𝐀′ = [𝐀|𝐀 𝟏 ] ∈ ℤ𝑛×𝑚
+                                                                                   𝑞    ×
+ 𝑛×𝑑                                  ⊥                                𝑛×𝑛
+ℤ𝑞 , a corresponding trapdoor 𝐑 of Λ q (𝐀), an invertible matrix 𝐇′ ∈ ℤ𝑞   and a Gaussian
+parameter 𝜎 as input. Then, by continuously executing the 𝐒𝐚𝐦𝐩𝐥𝐞𝐃 algorithm, the
+𝐃𝐞𝐥𝐓𝐫𝐚𝐩 algorithm will output a trapdoor 𝐑′ of 𝛬⊥𝑞 (𝐀′ ) such that 𝐀𝐑′ = 𝐇′𝐆 − 𝐀 𝟏 .
+
+
+3.6. Access Structure
+
+
+     The access structure used in the proposed scheme is shown here. An access structure is
+embedded into a ciphertext by the data owner during encryption. During re-encryption, a new
+access structure might be selected and replaced by the data owner. In the decryption phase, data
+receivers whose set of attributes satisfies the access structure can decrypt the ciphertext and
+access the plaintext.
+     Let L be the set of all attributes in the proposed scheme, and 𝑆𝐼𝐷 ⊆ 𝐿 is the attributes set
+of User 𝐼𝐷. The proposed scheme uses a tree structure as the access structure 𝜏, in which the
+leaf nodes of 𝜏 are the attributes in the attribute set 𝑆𝐼𝐷 , and the non-leaf nodes are operands.
+The term 𝐓 denotes the value of the parent node, 𝐓𝜏,𝑥𝑖 represents the value of the leaf node,
+and 𝑀 denotes the number of child nodes.
+     How to compute 𝐓𝜏,𝑥𝑖 is as follows. First, the root nodes are used to create a unit matrix
+𝐈 ∈ {0,1}𝑛× 𝑛 . If the gates between node 𝐓 and its child nodes are AND gates, 𝑀 invertible
+matrices are generated, with 𝐓𝜏,𝑥𝑖 ∈ {−1,0,1}𝑛× 𝑛 , where 𝐓 = ∑𝑀      𝑖=1 𝐓𝜏,𝑥𝑖 . If the gates
+between node 𝐓 and its child nodes are 𝑂𝑅 gates, the values of all child nodes are identical to
+the value of the parent node, namely 𝐓𝜏,𝑥𝑖 = 𝐓 . Subsequently, the node value 𝐓𝜏,𝑥𝑖 ∈
+ {−1,0,1}𝑛× 𝑛 that corresponds to each attribute gleaned from the access structure τ is embedded
+into the ciphertext, and the node value is an invertible matrix. Finally, the ciphertext is decrypted
+by obtaining the root node 𝐈 on the basis of the node value.
+
+
+3.7. System Model
+
+
+There are four roles in the proposed CP-ABPRE scheme.
+    ⚫ Key Generation Center (KGC): Responsible for generating public parameters and
+          users’ public and private key pairs. KGC belongs to a trusted third party.
+    ⚫ Proxy Server (PS): PS can be regarded as a cloud server and assists in storing
+          encrypted data and re-encryption keys. PS performs re-encryption to convert the
+          access structure of the ciphertext and transmits the re-encrypted ciphertext to DRs. PS
+          is semi-trusted.
+
+                                                    11
+            Special Issue - Post-Quantum Cryptography              Communications_of_the_CCISA
+                                                                      Vol._31__No._1__Feb._2025
+
+
+
+
+    ⚫     Data Owner (DO): DO encrypts the file and uploads the ciphertext to PS. DO is the
+          owner of the original ciphertext.
+     ⚫ Data Receiver (DR): Obtain the re-encrypted ciphertext from PS.
+The data users of the system include DOs and DRs. Users in the system may have single or
+multiple roles at the same time.
+     The proposed CP-ABPRE scheme consists of the following six algorithms:
+    ⚫     𝑺𝒆𝒕𝒖𝒑 (𝜆): Take a security parameter λ as input, output the public parameter PP and
+          the master private key MSK.
+    ⚫     𝑲𝒆𝒚𝑮𝒆𝒏 (𝑃𝑃, 𝑀𝑆𝐾, 𝑆𝐼𝐷 ): Take public parameters 𝑃𝑃, master private key 𝑀𝑆𝐾 ,
+          and an attribute set 𝑆𝐼𝐷 as input, generate the public and private keys (𝑃𝐾𝑆𝐼𝐷 , 𝑆𝐾𝑆𝐼𝐷 )
+          of the user 𝐼𝐷.
+    ⚫     𝑬𝒏𝒄 (𝑃𝐾𝑆𝐼𝐷 , 𝜇, 𝜏, 𝑈 𝐼𝐷 ): Take the public key 𝑃𝐾𝑆𝐼𝐷 , the message 𝝁, a chosen access
+          structure 𝜏, and the set of all users in the system 𝑈 𝐼𝐷 as input, output a ciphertext
+          𝐶𝜏 .
+    ⚫     𝑹𝒆 - 𝑲𝒆𝒚𝑮𝒆𝒏 (𝑃𝐾𝑆𝐼𝐷1 , 𝑃𝐾𝑆𝐼𝐷2 , 𝑆𝐾𝑆𝐼𝐷1 , 𝜏, 𝜏′) : Take (𝑃𝐾𝑆𝐼𝐷1 , 𝑆𝐾𝑆𝐼𝐷1 ) , 𝑃𝐾𝑆𝐼𝐷2 , the
+          original access structure 𝜏 , and a new access structures 𝜏′ as input, output a re-
+          encryption key 𝑅𝐾𝜏→𝜏′ .
+    ⚫     𝑹𝒆-𝑬𝒏𝒄 (𝑅𝐾𝜏→𝜏′ , 𝐶𝜏 ): Take a re-encryption key 𝑅𝐾𝜏→𝜏′ and 𝐶𝜏 as input, output the
+          re-encrypted ciphertext 𝐶𝜏′ .
+    ⚫     𝑫𝒆𝒄 (𝑆𝐾𝑆𝐼𝐷 , 𝐶): Take the private key 𝑆𝐾𝑆𝐼𝐷 and a ciphertext 𝐶 as input, output the
+          plaintext message 𝜇.
+    The correctness of the proposed scheme must meet the following two conditions:
+    1. If the attribute set 𝑆𝐼𝐷2 satisfies the access structure 𝜏, 𝑫𝒆𝒄 (𝑆𝐾𝑆𝐼𝐷 , 𝐶𝜏 ) = 𝜇, where
+         𝐶𝜏 ← 𝑬𝒏𝒄 (𝑃𝐾𝑆𝐼𝐷 , 𝜇, 𝜏, 𝑈 𝐼𝐷 ).
+    2.   If the attribute set 𝑆𝐼𝐷2 satisfies the access structure 𝜏′ , 𝑫𝒆𝒄 (𝑆𝐾𝑆𝐼𝐷2 , 𝐶𝜏′ ) = 𝜇 ,
+         where 𝐶𝜏′ ← 𝑹𝒆 − 𝑬𝒏𝒄 (𝑅𝐾𝜏→𝜏′ , 𝐶𝜏 ) and 𝐶𝜏 ← 𝑬𝒏𝒄 (𝑃𝐾𝑆𝐼𝐷 , 𝜇, 𝜏, 𝑈 𝐼𝐷 ).
+
+
+3.8. Security Model of CP-ABPRE
+
+
+The security model of the proposed CP-ABPRE scheme is defined here.
+Definition 3.11. The proposed CP-ABPRE scheme achieves indistinguishability under the
+Selective Access Structure and Chosen Plaintext Attack (IND-sAS-CPA), if no polynomial time
+attacker has a non-negligible advantage in successfully winning the following IND-sAS-CPA
+game.
+     Suppose there is a polynomial time attacker 𝒜 and a challenger 𝒞, where 𝒞 simulate the
+
+                                                  12
+            Special Issue - Post-Quantum Cryptography              Communications_of_the_CCISA
+                                                                       Vol._31__No._1__Feb._2025
+
+
+
+
+IND-sAS-CPA game as follows.
+    ⚫ 𝑰𝒏𝒊𝒕𝒊𝒂𝒍𝒊𝒛𝒂𝒕𝒊𝒐𝒏: 𝒜 selects a target access structure 𝜏 ∗ and the target user 𝐼𝐷∗ .
+        Then 𝒜 sends them to 𝒞.
+    ⚫ 𝑺𝒆𝒕𝒖𝒑: 𝒞 executes 𝑺𝒆𝒕𝒖𝒑(𝜆) and sends the public parameters 𝑃𝑃 to 𝒜.
+    ⚫ 𝑸𝒖𝒆𝒓𝒚 𝒑𝒉𝒂𝒔𝒆 𝟏: 𝒜 can query the following oracle 𝒪 polynomial times.
+        – 𝑲𝒆𝒚𝑮𝒆𝒏 𝒐𝒓𝒂𝒄𝒍𝒆 𝓞𝑲𝒆𝒚𝑮𝒆𝒏 : 𝒜 sends (𝐼𝐷, 𝑆𝐼𝐷 ) to 𝒞, where 𝑆𝐼𝐷 is the attribute
+            set of 𝐼𝐷. If 𝐼𝐷 = 𝐼𝐷∗ , 𝒞 only returns the public key 𝑃𝐾𝑆𝐼𝐷∗ to 𝒜. Otherwise,
+            C executes 𝐊𝐞𝐲𝐆𝐞𝐧(𝑃𝑃, 𝑀𝑆𝐾, 𝑆𝐼𝐷 ) and returns the public key 𝑃𝐾𝑆𝐼𝐷 and the
+            private key 𝑆𝐾𝑆𝐼𝐷 to 𝒜.
+          – 𝑹𝒆 - 𝑲𝒆𝒚𝑮𝒆𝒏 𝒐𝒓𝒂𝒄𝒍𝒆 𝓞𝐑𝐞−𝐊𝐞𝐲𝐆𝐞𝐧 : 𝒜 sends (𝐼𝐷, 𝑆𝐼𝐷 , 𝑃𝐾𝑆𝐼𝐷2 , 𝜏, 𝜏′) to 𝒞 ,
+              where 𝜏 is the original access structure and 𝜏′ is a new access structure. If 𝐼𝐷 =
+              𝐼𝐷∗ , then 𝒞 returns ⊥ to 𝒜 . Otherwise, 𝒞 executes 𝑹𝒆 -
+              𝑲𝒆𝒚𝑮𝒆𝒏(𝑲𝒆𝒚𝑮𝒆𝒏(𝑃𝑃, 𝑀𝑆𝐾, 𝑆𝐼𝐷 ), 𝑃𝐾𝑆𝐼𝐷2 , 𝜏, 𝜏′) and returens the re-encryption
+              key 𝑅𝐾𝜏→𝜏′ to 𝒜.
+     ⚫    𝑪𝒉𝒂𝒍𝒍𝒆𝒏𝒈𝒆 𝒒𝒖𝒆𝒓𝒚: 𝒜 sends two different messages (𝜇0 , 𝜇1 ) ∈ {0,1}2 to 𝒞 .
+          Then 𝒞 randomly selects 𝑏 ∈ {0,1} and uses 𝜏 ∗ to generate the corresponding
+          ciphertext 𝐶𝑏 . Finally, C returns 𝐶𝑏 to 𝒜.
+     ⚫ 𝑸𝒖𝒆𝒓𝒚 𝒑𝒉𝒂𝒔𝒆 𝟐: 𝒜 may continue the queries as in 𝑸𝒖𝒆𝒓𝒚 𝒑𝒉𝒂𝒔𝒆 𝟏.
+     ⚫ 𝑮𝒖𝒆𝒔𝒔: Finally, 𝒜 sends 𝑏′ ∈ {0,1} to 𝒞, if 𝑏′ = 𝑏 then 𝒜 win the game.
+     The advantage of a polynomial-time adversary 𝒜 to win the 𝐼𝑁𝐷 -𝑠𝐴𝑆 -𝐶𝑃𝐴 game is
+defined as:
+
+                                                            1
+                          𝐴𝑑𝑣𝐼𝑁𝐷−𝑠𝐴𝑆−𝐶𝑃𝐴 (𝒜) = |Pr[𝑏 = 𝑏′] − |
+                                                            2
+
+
+4. Construction
+
+     This section introduces the proposed CP-ABPRE scheme, which contains four roles and
+consists of six algorithms. The six algorithms are Setup, KeyGen, Enc, Re-KeyGen, Re-Enc,
+and Dec. The process of the proposed scheme is shown in Figure 2. First, the system is initialized
+through KGC, and KGC generates the users’ public and private key pairs. Then, DO generates
+ciphertext and uploads it to PS. If DO wants to delegate data permissions to some DRs, DO
+needs to generate the re-encryption keys and send them to PS. Then, PS performs ciphertext re-
+encryption so that DRs can decrypt the re-encrypted ciphertext. Table 1 lists the symbols used
+in the proposed scheme. Finally, the correctness of the algorithms will be verified.
+
+                                                   13
+                Special Issue - Post-Quantum Cryptography                   Communications_of_the_CCISA
+                                                                                Vol._31__No._1__Feb._2025
+
+
+
+
+                             Figure 2: The System Architecture
+
+
+4.1 Setup
+
+
+(𝑃 𝑃, 𝑀𝑆𝐾) ← 𝑺𝒆𝒕𝒖𝒑 (𝜆):
+KGC performs the following steps to generate system public parameters 𝑃𝑃 and master private
+key 𝑀𝑆𝐾:
+
+
+    1.        Based on a security parameter 𝜆 , choose a Gaussian distribution 𝜒 , a Gaussian
+              parameter 𝜎, a prime number q, and three integers (𝑛, 𝑚, 𝑑), and set 𝑚′ = 𝑚 − 𝑑.
+
+
+                                         Table 1: The Notations
+
+
+  Notation                                                Meaning
+         λ                                         a security parameter
+         σ                                         a Gaussian parameter
+         χ                                        a Gaussian distribution
+         xi                                           the i-th attribute
+      ID                                                  user ID
+     𝑈 𝐼𝐷                     the set of all users in the system 𝑈 𝐼𝐷 = {𝐼𝐷1 , . . . , 𝐼𝐷|𝑈 𝐼𝐷 | }
+         L                     the set of all attributes in the system 𝐿 = {𝑥1 , . . . , 𝑥|𝐿| }
+         τ                                          an access structure
+
+                                                         14
+                  Special Issue - Post-Quantum Cryptography                 Communications_of_the_CCISA
+                                                                               Vol._31__No._1__Feb._2025
+
+
+
+
+      𝑆𝐼𝐷                            the set of all attributes of ID, SID = {xi|xi ∈ L} ⊆ L
+     Sτ                               the set of all attributes of τ , Sτ = {xi|xi ∈ L} ⊆ L
+    𝑃𝐾𝑆𝐼𝐷                                        the public key related to SID
+    𝑆𝐾𝑆𝐼𝐷                                       the private key related to SID
+      Cτ                                           a ciphertext related to τ
+    𝑅𝐾𝜏→𝜏′                       a re-encryption key used to convert 𝜏 to 𝜏′of a ciphertext
+      H1                                               a hash function
+          µ                                           a one-bit message
+
+
+     2.       Choose a random matrix 𝐀 0 ∈ ℤ𝑛×𝑚′ 𝑞           and an invertible matrix 𝐇0 ∈ ℤ 𝑛×𝑛
+                                                                                             𝑞 .
+     3.       Execute GenTrap( 𝐀 0 , 𝐇0 ) (defined in section 3.5), to generate a matrix 𝐀 =
+              [𝐀 0 | − 𝐀 0 𝐑 0 + 𝐇0 𝐆] ∈ ℤ𝑛×𝑚 𝑞    and a trapdoor 𝐑 0 𝑜𝑓 Λ ⊥    𝑞 (𝐀).
+     4.       Set the set of all attributes 𝐿 = {𝑥1 , . . . , 𝑥|𝐿| }.
+     5.       Randomly select a vector 𝐮 ∈ ℤ𝑛𝑞 .
+     6.       Select a hash function 𝐻1 : {0, 1}∗ → 𝑍 𝑛×𝑛    𝑞      .
+     7.       Publish public parameters 𝑃𝑃 = (𝐀, 𝐮, 𝑛, 𝑚, 𝑞, 𝑑, 𝜎, 𝜒, 𝐻1 ) and store the master key
+              𝑀𝑆𝐾 = 𝐑 0 .
+
+4.2 𝐊𝐞𝐲𝐆𝐞𝐧
+
+(𝑃𝐾𝑆𝐼𝐷 , 𝑆𝐾𝑆𝐼𝐷 ) ← 𝑲𝒆𝒚𝑮𝒆𝒏(𝑃𝑃, 𝑀𝑆𝐾, 𝑆𝐼𝐷 ):
+According to the user’s attribute set 𝑆𝐼𝐷 , KGC performs the following steps to generate the
+user’s public key 𝑃𝐾𝑆𝐼𝐷 and private key 𝑆𝐾𝑆𝐼𝐷 :
+
+
+     1.       Generate private key
+                 ∀𝑥𝑖 ∈ 𝑆𝐼𝐷 :
+                  (a) Select a random matrix 𝐀 𝑥𝑖 ∈ ℤ𝑛×𝑑   𝑞    and compute the invertible matrix
+                                              𝑛×𝑛
+                  𝐇𝐼𝐷,𝑥𝑖 = 𝐻1 (𝐼𝐷||𝑥𝑖 ) ∈ ℤ𝑞 .
+                  (b) Execute 𝑫𝒆𝒍𝑻𝒓𝒂𝒑 (𝐀′𝐼𝐷,𝑥𝑖 = [𝐀|𝐀 𝑥𝑖 ], 𝐑 0 , 𝐇𝐼𝐷,𝑥𝑖 , 𝜎 ) (defined in section
+                  3.5), to generate a trapdoor 𝐑′ 𝐼𝐷,𝑥𝑖 of Λ ⊥
+                                                             𝑞 (𝐀′𝐼𝐷,𝑥𝑖 ).
+                  (c) Set the public key 𝐀′𝐼𝐷,𝑥𝑖 and private key 𝐑′𝐼𝐷,𝑥𝑖 corresponding to this
+                    attribute.
+                   ∀𝑥𝑖 ∉ 𝑆𝐼𝐷 :
+                    (a) Select a random matrix 𝐁 ̅ ∈ ℤ𝑛×𝑑
+                                                       𝑞   .
+                                                         ̅
+                    (b) Set the public key 𝐀′𝐼𝐷,𝑥𝑖 = [𝐀|𝐁] corresponding to this attribute.
+                                                          15
+               Special Issue - Post-Quantum Cryptography            Communications_of_the_CCISA
+                                                                        Vol._31__No._1__Feb._2025
+
+
+
+
+     2.   Set the public key 𝑃𝐾𝑆𝐼𝐷 = {𝐀′𝐼𝐷,𝑥𝑖 } 𝑥𝑖 ∈𝐿             and    private   key   𝑆𝐾𝑆𝐼𝐷 =
+          {𝑅′𝐼𝐷,𝑥𝑖 } 𝑥𝑖 ∈𝑆𝐼𝐷 .
+     3.   Publish 𝑃𝐾𝑆𝐼𝐷 and send 𝑆𝐾𝑆𝐼𝐷 to user ID
+
+
+4.3 Enc
+
+
+(𝐶𝜏 ) ← 𝑬𝒏𝒄 (𝑃𝐾𝑆𝐼𝐷 , 𝜇, 𝜏, 𝑈 𝐼𝐷 ):
+DO encrypts a one-bit message 𝜇 ∈ {0, 1} with a chosen access structure τ by executing the
+following steps:
+     1. Select a noise value 𝑒2 ∈ χ.
+     2. ∀𝐼𝐷 ∈ 𝑈 𝐼𝐷 : Select a secret vector 𝑠 ∈ ℤ 𝑛𝑞 , and set the partial ciphertext
+                                                           𝑞
+                                     𝑐 𝐼𝐷   𝑇
+                                       2 = 𝒖 𝑠 + 𝜇 ⌊2 ⌋ + 𝑒2 ∈ ℤ𝑞 .
+
+     3.   Rely on the access structure 𝜏 to obtain a node value corresponding to each
+          attribute 𝐓𝜏,𝑥𝑖 ∈ {−1, 0, 1} 𝑛×𝑛 (defined in section 3.6).
+
+
+     4.   ∀𝐼𝐷 ∈ 𝑈 𝐼𝐷 : Select the noise values 𝑒1,𝑖 ∈ 𝜒 𝑚+𝑑 and compute the ciphertex
+          1.     ∀𝑥𝑖 ∈ 𝑆𝜏 :
+                                    𝐼𝐷
+                                   𝑐1,𝑥 𝑖
+                                          = 𝐀′𝐼𝐷,𝑥𝑖 𝑇 𝐓𝜏,𝑥𝑖 𝐬 + 𝐞1,𝑖 ∈ ℤ 𝑚+𝑑
+                                                                         𝑞
+                                           𝐼𝐷           𝐼𝐷
+     5.   Set the ciphertext as 𝐶𝜏 = {{𝑐1,𝑥𝑖 }𝑥𝑖 ∈𝑆𝜏 , 𝑐2 , 𝜏 = {𝐓 𝜏,𝑥𝑖 }𝑥𝑖 ∈𝑆𝜏 }𝐼𝐷∈𝑈 𝐼𝐷 and
+          upload 𝐶𝜏 to PS.
+Note: For users with the same attributes, the public and private keys are different, so malicious
+adversaries cannot crack the ciphertext by sharing the decryption keys. Therefore, the
+proposed scheme is collusion-resistant.
+
+
+4.4 𝐑𝐞-𝐊𝐞𝐲𝐆𝐞𝐧
+
+(𝑅𝐾𝜏→𝜏′ ) ← 𝑹𝒆-𝑲𝒆𝒚𝑮𝒆𝒏(𝑃𝐾𝑆𝐼𝐷1 , 𝑃𝐾𝑆𝐼𝐷2 , 𝑆𝐾𝑆𝐼𝐷1 , 𝜏, 𝜏′):
+DO 𝐼𝐷₁ selects a new access structure 𝜏′ and a DR’s 𝑃𝐾𝑆𝐼𝐷2 . Then DO performs the
+following steps to generate the re-encryption key 𝑅𝐾𝜏→𝜏′ :
+     1. For each 𝐓𝜏,𝑥ᵢ , compute 𝐓𝜏,𝑥𝑖 ⁻¹.
+     2.   Rely on the access structure 𝜏′ to obtain a node value corresponding to each
+          attribute 𝐓𝜏′,𝑥ᵢ ∈ {−1, 0, 1}𝑛×𝑛 .
+     3.   ∀𝑥ᵢ ∈ (𝑆𝐼𝐷1 ∩ 𝑆𝜏 ):
+          (a) ∀xᵢ ∈ 𝑆𝜏′:
+                                                    16
+                Special Issue - Post-Quantum Cryptography                        Communications_of_the_CCISA
+                                                                                    Vol._31__No._1__Feb._2025
+
+
+
+
+                  i.   Compute 𝐀 ′𝐼𝐷2 ,𝑥𝑖 ᵀ · 𝐓𝜏′,𝑥ᵢ · 𝐓𝜏,𝑥ᵢ ⁻¹
+                ii.    Set:
+
+                              (𝐚′₁, . . . , 𝐚′𝑚+𝑑 ) = 𝐀′𝐼𝐷2,𝑥𝑖 ᵀ · 𝐓𝜏′,𝑥𝑖 · 𝐓𝜏,𝑥𝑖 ⁻¹
+                iii.   Execute 𝑺𝒂𝒎𝒑𝒍𝒆𝑫 (𝐑′𝐼𝐷₁,𝑥𝑖 , 𝐀′𝐼𝐷1 ,𝑥𝑖 , 𝐇𝑥𝑖 , 𝐚′𝑖 , 𝜎) (defined in section 3.5)
+                       to get 𝐑′𝜏→𝜏′,𝑥𝑖 such that:𝐑′𝜏→𝜏′,𝑥𝑖 ᵀ 𝐀′𝐼𝐷1 ,𝑥𝑖 ᵀ = 𝐀′𝐼𝐷2 ,𝑥𝑖 ᵀ · 𝐓𝜏′,𝑥ᵢ · 𝐓𝜏,𝑥ᵢ ⁻¹
+                iv.    Set 𝐑 𝑥ᵢ = 𝐑′ 𝜏→𝜏′ ,𝑥ᵢ .
+          (b) ∀xᵢ ∉ 𝑆𝜏′ : Set 𝐑 𝑥ᵢ to a zero matrix.
+
+    4. Send the re-encryption key 𝑅𝐾𝜏→𝜏 ′ = {𝐑 𝑥𝑖 }𝑥𝑖 ∈𝑆𝜏 to PS.
+Note: If 𝐑 𝑥ᵢ is a zero matrix, there is no need to send 𝐑 𝑥𝑖 to PS.
+
+
+4.5 𝐑𝐞-𝐄𝐧𝐜
+
+(𝐶𝜏′ ) ← 𝑹𝒆-𝑬𝒏𝒄(𝑅𝐾𝜏→𝜏′ , 𝐶𝜏 ):
+PS uses the re-encryption key 𝑅𝐾𝜏→𝜏′ to perform the following steps to generate the re-
+encrypted ciphertext 𝐶𝜏′ :
+  1. ∀𝑥𝑖 ∈ 𝑆𝜏 : Compute
+
+                                                 𝐼𝐷′                  𝐼𝐷
+                                                𝑐1,𝑥 𝑖
+                                                       = 𝑅𝐾𝜏→𝜏 ′ ᵀ · 𝑐1,𝑥 𝑖
+
+
+         𝐼𝐷 ′                𝐼𝐷         ′
+     If 𝑐1,𝑥 𝑖
+               = 0, discard 𝑐1,𝑥 𝑖
+                                   .
+
+                  ′
+  2. Set 𝑐₂𝐼𝐷 = 𝑐₂𝐼𝐷
+
+                         ′                  ′
+  3. Set 𝐶𝜏′ = {{𝑐𝐼𝐷
+                  1,𝑥𝑖 }                , 𝑐𝐼𝐷
+                                           2  , 𝜏′ = {𝑇 𝜏 ′,𝑥𝑖 }𝑥𝑖∈𝑆 ′ }𝐼𝐷∈𝑈𝐼𝐷
+                              𝑥𝑖 ∈𝑆𝜏′                               𝜏
+
+
+  4. Send the re-encrypted ciphertext 𝐶𝜏′ to DR 𝐼𝐷₂.
+
+Note: As shown in 4.7, the format of 𝐶𝜏′ is similar to the format of 𝐶𝜏 , where 𝑒′₁, ᵢ =
+𝐑 ′ 𝜏→𝜏 ′,𝑥𝑖 ᵀ 𝑒1,𝑖 . Through appropriate parameter selection, the error term can be controlled within an
+acceptable range, and the ciphertext can undergo multiple re-encryption operations. Therefore, the
+proposed scheme supports multi-hop re-encryption.
+
+
+4.6 Dec
+
+
+                                                               17
+             Special Issue - Post-Quantum Cryptography                Communications_of_the_CCISA
+                                                                          Vol._31__No._1__Feb._2025
+
+
+
+
+(𝜇) ← 𝑫𝒆𝒄(𝑆𝐾𝑆𝐼𝐷 , 𝐶):
+The data user ID can decrypt an original ciphertext or a re-encrypted ciphertext by performing
+the following steps to retrieve the plaintext message μ:
+  1. ∀𝑥ᵢ ∈ 𝑆𝐼𝐷 :
+
+      (a) Execute 𝑺𝒂𝒎𝒑𝒍𝒆𝑫 (𝐑′𝐼𝐷,𝑥ᵢ , 𝐀′𝐼𝐷,𝑥𝑖 , 𝐇𝑥ᵢ , 𝐮, 𝜎) to generate 𝐱 𝑥𝑖 ∈ ℤ𝑚+𝑑 such that
+      𝐀′𝐼𝐷,𝑥𝑖 𝐱 𝑥𝑖 = 𝐮.
+      (b) Store the private key for decryption 𝑆𝐾2,𝑆𝐼𝐷 = {𝐱 𝑥𝑖 }𝑥𝑖 ∈𝑆𝐼𝐷 ∈ ℤ𝑚+𝑑 .
+  2. According to the access structure τ, compute
+
+                                                         𝑇
+                                         𝑏′ = 𝑐2𝐼𝐷 − ∑ 𝑆𝐾2,𝑆  𝑐 𝐼𝐷
+                                                            𝐼𝐷 1,𝑥𝑖
+
+                  𝑞          𝑞
+  3. If |𝑏′ − ⌊ 2 ⌋| <           , then set 𝜇 = 1. On the contrary, set 𝜇 = 0.
+                             4
+
+  4. Output the plaintext message 𝜇.
+
+
+
+4.7 Correctness
+
+
+The correctness of the decryption is presented, and the process is divided into two parts. One is
+decrypting an original ciphertext, and the other is decrypting a re-encrypted ciphertext.
+• If the ciphertext is an original ciphertext 𝐶𝜏 , then
+
+                     𝑇
+     𝑏′ = 𝑐2𝐼𝐷 − ∑ 𝑆𝐾2,𝑆  𝑐 𝐼𝐷
+                        𝐼𝐷 1,𝑥𝑖
+
+                         𝑞
+         = 𝐮ᵀ𝑠 + 𝜇 ⌊ 2 ⌋ + 𝑒₂ − ∑ 𝐱 𝑥ᵢ ᵀ (𝐀′𝐼𝐷,𝑥𝑖 𝑇 𝐓𝜏,𝑥𝑖 𝐬 + 𝐞1,𝑖 )
+
+                         𝑞
+         = 𝐮ᵀ𝑠 + 𝜇 ⌊ 2 ⌋ + 𝑒₂ − ∑ 𝐮ᵀ 𝐓𝜏,𝑥𝑖 𝑠 + 𝐱 𝑥𝑖 𝑇 𝐞1,𝑖 )
+
+                         𝑞
+         = 𝐮ᵀ𝑠 + 𝜇 ⌊ 2 ⌋ + 𝑒₂ − 𝐮ᵀ𝑠 + ∑ 𝐱 𝑥ᵢ 𝑇 𝐞1,𝑖 )
+
+                 𝑞
+         = 𝜇 ⌊ 2 ⌋ + 𝑒 2 − ∑ 𝐱 𝑥𝑖 𝑇 𝐞1,𝑖 )
+
+To ensure the correctness of the decryption, the error term must meet the following restriction
+                                                            𝑞
+                                    |𝑒₂ − ∑ 𝐱 𝑥𝑖 𝑇 𝐞₁, ᵢ| <
+                                                            4
+                        𝑞            𝑞
+Therefore, if |𝑏′ − ⌊ 2 ⌋| <             , then 𝑏 = 1, otherwise 𝑏 = 0.
+                                     4
+
+                                                        18
+             Special Issue - Post-Quantum Cryptography                         Communications_of_the_CCISA
+                                                                                  Vol._31__No._1__Feb._2025
+
+
+
+
+• If the ciphertext is a re-encrypted ciphertext 𝐶τ′ , then
+   − ∀𝑥ᵢ ∈ (𝑆𝜏 ∩ 𝑆𝜏′ ):
+           𝐼𝐷 ′               𝐼𝐷
+          𝑐1,𝑖 = 𝑅𝐾𝜏→𝜏 ′ ᵀ · 𝑐1,𝑥 𝑖
+
+
+                  = 𝐑′𝜏→𝜏′,𝑥𝑖 ᵀ (𝐀′𝐼𝐷1,𝑥𝑖 ᵀ 𝐓𝜏,𝑥𝑖 𝐬 + 𝐞1,𝑖 )
+                  = 𝐀′𝐼𝐷2,𝑥𝑖 ᵀ 𝐓𝜏 ′,𝑥𝑖 𝐓𝜏,𝑥𝑖 ⁻¹ (𝐓𝜏,𝑥𝑖 𝑠) + 𝐑′𝜏→𝜏′,𝑥𝑖 ᵀ 𝐞1,𝑖
+                  = 𝐀′𝐼𝐷2,𝑥𝑖 ᵀ 𝐓𝜏 ′,𝑥𝑖 𝑠 + 𝐑′𝜏→𝜏′,𝑥𝑖 ᵀ 𝐞1,𝑖
+               = 𝐀′𝐼𝐷2,𝑥𝑖 ᵀ 𝐓𝜏′,𝑥𝑖 𝑠 + 𝐞′1,𝑖
+, where 𝑒′1,𝑖 = 𝐑′𝜏→𝜏′ ,𝑥𝑖 ᵀ 𝑒1,𝑖 . Then, compute
+                  ′   𝑇                     ′
+      𝑏′ = 𝑐2𝐼𝐷 − ∑ 𝑆𝐾2,𝑆   𝒄𝐼𝐷
+                         𝐼𝐷2 1,𝑥𝑖
+
+
+                                𝑞
+         = 𝐮ᵀ𝐬 + 𝜇 ⌊              ⌋ + 𝑒₂ − ∑ x𝑥ᵢ ᵀ (𝐀′𝐼𝐷2 ,𝑥𝑖 𝑇 𝐓𝜏′ ,𝑥𝑖 𝐬 + 𝐞′1,𝑖 )
+                                2
+                                𝑞
+         = 𝐮ᵀ𝐬 + 𝜇 ⌊              ⌋ + 𝑒₂ − ∑ 𝐮ᵀ (𝐓𝜏′ ,𝑥𝑖 𝑠) + 𝐱 𝑥ᵢ 𝑇 𝐞′1,𝑖
+                                2
+                             𝑞
+         = 𝐮ᵀ𝐬 + 𝜇 ⌊           ⌋ + 𝑒₂ − 𝐮ᵀ𝐬 − ∑ 𝐱 𝑥ᵢ 𝑇 𝐞′1,𝑖
+                             2
+                      𝑞
+         = 𝜇⌊           ⌋ + 𝑒₂ − ∑ 𝐱 𝑥ᵢ 𝑇 𝐞′1,𝑖
+                      2
+To ensure the correctness of the decryption, the error term must meet the following restriction
+                                                                 𝑞
+                                         |𝑒₂ − ∑ x𝑥ᵢ 𝑇 𝐞′1,𝑖 | <
+                                                                 4
+                            𝑞          𝑞
+Therefore, if |𝑏′ − ⌊ 2 ⌋| <               , then 𝑏 = 1, otherwise 𝑏 = 0.
+                                       4
+
+
+
+5 Security Proof
+
+     The proposed scheme is IND-sAS-CPA safe under the D-LWE assumption defined in
+section 3.4. Proof by contradiction will be used to prove the security of the proposed scheme.
+The simulation process is shown in Figure 3. The security model is defined in section 3.8.
+Theorem 1. If there is a polynomial time attacker 𝒜 that has a non-negligible advantage to
+successfully win the IND-sAS-CPA game, then the challenger 𝒞 will have a non-negligible
+advantage to solve the D-LWE problem:
+            Initialization:
+               1. 𝒜 selects an access structure 𝜏 ∗ = {𝐓𝑖∗ }𝑖∈𝑆𝜏∗ and a target user 𝐼𝐷∗ and
+
+                                                            19
+    Special Issue - Post-Quantum Cryptography                      Communications_of_the_CCISA
+                                                                      Vol._31__No._1__Feb._2025
+
+
+
+
+           sends them to 𝒞.
+      2.   D-LWE oracle (defined in section 3.4) sends a set of samples (𝐚𝑖 , 𝑏𝑖 ) ∈
+           (ℤ𝑛𝑞 × ℤ𝑞 ) to 𝒞, where the samples are as follows:
+
+           {𝐚0 , 𝑏0 }, {(𝐚11,1 , 𝑏1,1
+                                  1            𝑚+𝑑 𝑚+𝑑                                 𝑚+𝑑 𝑚+𝑑
+                                      ), … , (𝐚1,1  , 𝑏1,1 )}, {(𝐚11,2 , 𝑏1,2
+                                                                          1
+                                                                              ), … , (𝐚1,2 , 𝑏1,2 )}, …,
+              1         1               𝑚+𝑑 𝑚+𝑑
+           {(𝐚1,𝑆𝜏∗ , 𝑏1,𝑆𝜏∗ ), … , (𝐚1,𝑆𝜏∗ 𝑏1,𝑆𝜏∗ )}
+
+
+   Setup: 𝒞 generates public parameters PP by executing the algorithm 𝐒𝐞𝐭𝐮𝐩
+    defined in section 4.1 and sends 𝑃𝑃 to 𝒜.
+
+
+
+
+                   Figure 3: The IND-sAS-CPA Game
+
+
+   Query phase 1: 𝒜 may send the following queries.
+   𝓞𝑲𝒆𝒚𝑮𝒆𝒏 : 𝒜 sends (𝐼𝐷, 𝑆𝐼𝐷 ) to 𝒞. If 𝐼𝐷 = 𝐼𝐷∗ , then 𝒞 sets a public key for
+                                               𝑚+𝑑
+    each attribute 𝐀𝑆𝐼𝐷∗ ,𝑖 = ([𝐚11,𝑖 . . . , 𝐚1,𝑖 ]ᵀ · 𝐓𝑖∗ ⁻¹)ᵀ such that 𝐀𝑇 𝑆𝐼𝐷∗ ,𝑖 𝐓𝑖∗ =
+                    𝑚+𝑑
+    [𝐚11,𝑖 . . . , 𝐚1,𝑖 ]ᵀ and sends the public keys to 𝒜. On the contrary, 𝒞 executes the
+    algorithm 𝐊𝐞𝐲𝐆𝐞𝐧 defined in section 4.2 to generate the private key and transmits
+    the public key 𝑃𝐾 𝑆𝐼𝐷 and the private key 𝑆𝐾 𝑆𝐼𝐷 to 𝒜.
+   𝓞𝑹𝒆−𝑲𝒆𝒚𝑮𝒆𝒏 : 𝒜 sends (𝐼𝐷, 𝑆𝐼𝐷 , 𝑃𝐾 𝑆𝐼𝐷2 , 𝜏, 𝜏′) to 𝒞 . If 𝐼𝐷 = 𝐼𝐷∗ , then 𝒞
+    returns ⊥ to 𝒜 . On the contrary, 𝒞 executes the algorithm 𝐑𝐞 - 𝐊𝐞𝐲𝐆𝐞𝐧
+    defined in section 4.4 to generate the re-encryption key 𝑅𝐾𝜏→𝜏′ and sends it to 𝒜.
+                                               20
+                  Special Issue - Post-Quantum Cryptography                   Communications_of_the_CCISA
+                                                                                  Vol._31__No._1__Feb._2025
+
+
+
+
+                 Challenge query: 𝒜 sends two different messages (𝜇₀, 𝜇₁) ∈ {0,1}² . Then 𝒞
+                  randomly selects 𝑏 ∈ {0,1} and uses 𝜏 ∗ to perform the following steps to
+                  encrypt the message 𝜇𝑏 .
+
+                  1.       For each attribute j in the access structure                𝜏 ∗ , set   𝒃𝐼𝐷∗,𝑗 =
+                     1              𝑚+𝑑
+                   (𝑏1,𝑗 , . . . , 𝑏1,𝑗 ).
+                  2.       Set ciphertext:
+                                                                     𝑞
+                                                  𝑐₂ = 𝑏₀ + 𝜇𝑏 ⌊       ⌋ ∈ ℤ𝑞
+                                                                     2
+                  3.       Generate ciphertext
+                                                    𝑐1,𝑗 = 𝐛𝐼𝐷∗,𝑗 ∈ ℤ 𝑚+𝑑
+                                                                      𝑞
+
+                  4.       Get the ciphertext
+                                                   𝐶𝜏∗,𝑏 = ({𝑐 1,𝑗 }𝑗∈𝑆𝜏∗ , 𝑐₂)
+                  5.   C sends the ciphertext 𝐶𝜏∗,𝑏 as a challenge to 𝒜.
+                 Query phase 2: 𝒜 may send more queries as in Query phase 1.
+                 Guess: Finally, 𝒜 guesses 𝑏′ ∈ {0,1} . If 𝑏′ = 𝑏 , then 𝒞 outputs 𝒪𝑠 to D-
+                  LWE oracle. On the contrary, 𝒞 outputs 𝒪$ to D-LWE oracle.
+
+
+     If the sample obtained by D-LWE oracle is sampled from 𝒪𝑠 , then the structure of the
+ciphertext will be the same as the proposed scheme:
+                                                     𝑞
+                                       𝑐₂ = 𝑏₀ + 𝜇𝑏 ⌊ ⌋
+                                                     2
+                                                                           𝑞
+                                                    = 𝐚𝑇0 𝑠 + 𝑥 + 𝜇𝑏 ⌊       ⌋ ∈ ℤ𝑞
+                                                                           2
+                                                𝑐1,𝑗 = 𝐛𝐼𝐷∗,𝑗
+                                                        1              𝑚+𝑑
+                                                   = (𝑏1,𝑗  , . . . , 𝑏1,𝑗 )
+                                                       1               𝑚+𝑑
+                                                   = [𝐚1,𝑗 ] . . . [𝐚1,𝑗 ]ᵀ𝐬 + 𝐱1,𝑗
+                                                   = 𝐀𝑇 𝑆𝐼𝐷∗ ,𝑗 𝐓𝑗∗ 𝑠 + 𝐱1,𝑗 ∈ ℤ 𝑚+𝑑𝑞
+                                             𝐶𝜏∗,𝑏 = ({𝑐1,𝑗 }𝑗∈𝑆𝜏∗ , 𝑐₂)
+        Because 𝒜 has a non-negligible advantage ε successfully winning the IND-sAS-CPA
+                                                                             1
+game, the probability for 𝒞 to correctly guess D-LWE oracle is 2 + ∈.
+
+        On the contrary, if the sample is randomly sampled from 𝒪$ , then the ciphertext 𝐶𝑏 is a
+uniform random value. In this case, the probability for 𝒞 to correctly guess D-LWE oracle is
+1
+    .
+2
+                                                           21
+             Special Issue - Post-Quantum Cryptography               Communications_of_the_CCISA
+                                                                        Vol._31__No._1__Feb._2025
+
+
+
+
+Therefore, for 𝒞, the advantage of solving the D-LWE problem is
+
+
+                                                             1     1
+                       |𝑃𝑟[𝒞 𝒪𝑠 = 1] − 𝑃𝑟[𝒞 𝒪$ = 1]| =         +∈ − =∈
+                                                             2     2
+     Therefore, if a polynomial time attacker 𝒜 has a non-negligible advantage ∈
+successfully wins the IND-sAS-CPA game, then 𝒞 has a non-negligible advantage ∈ to solve
+the D-LWE problem.
+
+6 Comparison
+
+    This section provides a comparison between the proposed CP-ABPRE scheme and the PRE
+schemes discussed in Section 2 with reference to their properties, ciphertext lengths, and
+performance.
+
+6.1 Properties Comparison
+
+
+     The proposed CP-ABPRE scheme exhibits multi-hop behavior, noninteractivity, proxy
+invisibility, and collusion-resistance under the LWE assumption, thereby serving as a functional
+scheme with safety assurance. Table 2 presents a comparison between the properties of the
+proposed scheme and other related schemes. All previous CP-ABPRE schemes do not provide
+collusion-resistance.
+
+                           Table 2: The Properties Comparison
+                     CP-                    multi-     Non-        Proxy      Collusion- Hard
+     Scheme          ABPRE access structure hop    interactivity invisibility resistance problem
+Singh et al. [18]                                                                   LWE
+ Dutta et al. [7]                                                                   LWE
+Liang et al. [13]         Boolean Circuit                                            LWE
+ Yao et al. [21]              t-CNF                                                  LWE
+ Luo et al. [14]          Boolean Circuit                                            LWE
+Susilo et al. [19]        Boolean Circuit                                            LWE
+Zhang et al. [22]              LSSS                                                 R-LWE
+  Li et al. [11]            Threshold                                               R-LWE
+  Li et al. [10]               AND                                                   LWE
+Jinqiu et al. [20]             LSSS                                                  LWE
+   CP-ABPRE                  AND, OR                                                 LWE
+
+
+      Furthermore, the multi-hop feature of the proposed CP-ABPRE scheme facilitates the
+decryption of a given re-encrypted ciphertext 𝐶𝜏′ through 𝑆𝐾 2,𝑆𝐼𝐷1 ,where the set of
+attributes 𝑆𝐼𝐷1 satisfies the access structure 𝜏′. Moreover, 𝑺𝒂𝒎𝒑𝒍𝒆𝑫(𝐑′ 𝑆𝐼𝐷1 , 𝐀′ 𝑆𝐼𝐷1 , 𝐇, 𝐚′𝒊 , 𝜎)
+
+                                                    22
+              Special Issue - Post-Quantum Cryptography               Communications_of_the_CCISA
+                                                                         Vol._31__No._1__Feb._2025
+
+
+
+
+can be used to generate the reencryption key 𝐑 𝜏′→𝜏′′ such that 𝐀′ 𝑆𝐼𝐷1 𝐑 𝜏′→𝜏′′ =𝐀′ 𝑆𝐼𝐷2 ; the re-
+encryption key 𝐑 𝜏′→𝜏′′ and re-encrypted ciphertext 𝐶𝜏′ can then be used in computation to
+acquire a new re-encrypted ciphertext 𝐶𝜏′′ . This new ciphertext can be decrypted using the
+private key 𝑆𝐾 2,𝑆𝐼𝐷2 , where the set of attributes 𝑆𝐼𝐷2 satisfies the access structure τ′′.
+Therefore, the proposed scheme uses the aforementioned process to achieve multi-hop re-
+encryption, with the number of re-encryption operations being limited by the selected value q.
+
+
+6.2 Ciphertext Comparison
+
+
+      This subsection provides a comparison of the transmission costs of ABPRE schemes.
+Considering that a scheme might require only one key to be generated, the transmission cost
+comparison was conducted on the basis of the ciphertext length. Table 3 presents the parameter
+settings employed in the comparison; L and u denote the total numbers of attributes and users in
+the scheme, respectively.
+
+                                  Table 3: Parameters
+   Notation                                Description                                   Value
+       n                               security parameter                                  284
+      m                                  basis dimension                                 13812
+       d                           increased basis dimension                              6816
+       q                                      module                                       224
+      L                   the number of all attributes in the system                       50
+       S                the number of attributes of an access structure                     5
+       u                               the number of users                             10/50/100
+
+
+      Table 4 presents the lengths of original ciphertexts in the schemes. The comparison reveals
+that the schemes of Liang et al., Luo et al., and Susilo et al. produce ciphertexts with a length
+that approximates the number of attributes. The use of multiple algorithms in the scheme of Yao
+et al. results in the creation of a ciphertext structure that differs from those of the other schemes.
+The ring structure in the scheme of Zhang et al. resulted in shorter cyphertexts than those in the
+other schemes. Both schemes of Li et al. generate ciphertexts with a length that is twice the
+number of attributes. In the present study’s scheme, the length of ciphertexts is equal to the
+number of attributes in the access structure. However, the ciphertexts are multiplied by the
+number of users u and extended by d dimensions, which are the costs incurred for preventing
+collusion and for obviating the need to involve a key generation center in re-encryption key
+
+                                                     23
+             Special Issue - Post-Quantum Cryptography                   Communications_of_the_CCISA
+                                                                            Vol._31__No._1__Feb._2025
+
+
+
+
+generation, respectively. Table 4 also presents the final lengths of ciphertexts after their
+multiplication by different numbers of users.
+
+                                   Table 4: Comparison
+       Scheme                                        Ciphertext length
+   Liang et al. [13]                      (𝐿 + 2) ∗ ℤ𝑚
+                                                     𝑞 ≈ 1.867 × 10
+                                                                    7
+                                                                           (bits)
+                         (𝑛+1)⌈𝑙𝑜𝑔 𝑞⌉+2𝑛                         ⌈𝑙𝑜𝑔 𝑞⌉
+    Yao et al. [21]     ℤ𝑞               + 𝐿 ∗ ℤ𝑚 𝑞 + (𝐿 + 2) ∗ ℤ𝑞        ≈ 1.798 × 107        (bits)
+    Luo et al. [14]                      (𝐿 + 2) ∗ ℤ𝑚                   7
+                                                       𝑞 ≈ 1.867 × 10 (bits)
+   Susilo et al. [19]                    (𝐿 + 2) ∗ ℤ𝑞 ≈ 1.867 × 107 (bits)
+                                                       𝑚
+
+   Zhang et al. [22]                      (𝐿 + 1) ∗ 𝑅𝑞 ≈ 1.224 × 103 (bits)
+                                            1
+    Li et al. [11]                   (𝐿 + 𝐿) ∗ 𝑅𝑞𝑚 + 2 ∗ 𝑅𝑞 ≈ 3.867 × 107 (bits)
+                                            3
+    Li et al. [10]                      2 ∗ 𝐿 ∗ ℤ𝑚                        7
+                                                   𝑞 + ℤ𝑞 ≈ 3.591 × 10 (bits)
+   Jinqiu et al. [20]                    𝑆 ∗ ℤ2𝑚
+                                               𝑞    + ℤ𝑞 ≈ 3.593 × 106 (bits)
+     CP-ABPRE                        𝑢 ∗ (𝑆 ∗ ℤ𝑚+𝑑
+                                                𝑞     + ℤ𝑞 ) ≈ 𝑢 ∗ (2.682 × 106 ) (bits)
+
+
+                             u = 10                     u = 50                          u = 100
+    CP-ABPRE            ≈ 2.682 × 107 (bits       ≈ 1.341 × 108 (bits)              ≈ 2.682 × 108 (bits)
+
+
+
+6.3 Computation Cost
+
+
+     The computational cost of the proposed scheme was also compared with those of the other
+ABPRE schemes. Table 3 presents the parameter settings used for the comparison. The Numpy
+1.22.4 library in Python 3.10.2 was used to run matrix and ring-structure computations on a
+macOS Monterey 12.4 AppleSilicon M1 computer with a 3.2-GHz (eight-core) processor with
+16 GB of random-access memory and a 1-TB solid-state drive. Table 5 presents the variables
+used in the computation and the corresponding computational costs.
+
+
+                                      Table 5: Operation Cost
+      Notation                               Operation                                  Computation cost
+       𝑇𝑎𝑑𝑑1                             (ℤ 𝑛×𝑚
+                                            𝑞    + ℤ 𝑛×𝑚
+                                                     𝑞   )                                 10.817 (ms)
+       𝑇𝑚𝑢𝑙1                             (ℤ 𝑚×𝑛
+                                            𝑞    + ℤ 𝑛×1
+                                                      𝑞 )                                   6.368 (ms)
+                                            1×𝑛      𝑛×𝑚                                    5.388 (ms)
+       𝑇𝑚𝑢𝑙2                             (ℤ 𝑞 + ℤ 𝑞 )
+       𝑇𝑚𝑢𝑙3                              (ℤ 1×𝑛
+                                             𝑞   + ℤ 𝑛×1
+                                                     𝑞 )                                    0.643 (ms)
+       𝑇𝑚𝑢𝑙𝑅1                          (𝑅𝑞 × 𝑅𝑞 × 𝑅𝑞 × 𝑅𝑞 )                                 0.007 (ms)
+       𝑇𝑚𝑢𝑙𝑅2                             (𝑅𝑞 × 𝑅𝑞 × 𝑅𝑞 )                                   0.006 (ms)
+       𝑇𝑚𝑢𝑙𝑅3                               (𝑅𝑞𝑚 × 𝑅𝑞 )                                     0.041 (ms)
+       𝑇𝑚𝑢𝑙𝑅4                                (𝑅𝑞 × 𝑅𝑞 )                                     0.001 (ms)
+
+                                                     24
+               Special Issue - Post-Quantum Cryptography              Communications_of_the_CCISA
+                                                                             Vol._31__No._1__Feb._2025
+
+
+
+
+         𝑇𝑚𝑢𝑙4                        (𝑚+𝑑)×𝑛
+                                   (ℤ 𝑞          × ℤ 𝑛×𝑛
+                                                     3   × ℤ 𝑛×1
+                                                              𝑞 )
+                                                                                        1015.777 (ms)
+         𝑇𝑚𝑢𝑙5                               1×2𝑚      2𝑚×2𝑚                            5334.267 (ms)
+                                          (ℤ 𝑞    ×ℤ𝑞        )
+         𝑇𝑚𝑢𝑙6             (1×((𝑛+1)⌈log 𝑞⌉+2𝑛+𝑚))
+                        (ℤ 𝑞                       ×ℤ𝑞
+                                                       ((𝑛+1)⌈log 𝑞⌉+2𝑛+𝑚)×1
+                                                                             )            0.107 (ms)
+                                             𝑚×2𝑚     2𝑚×1                               898.175 (ms)
+        𝑇𝑚𝑢𝑙7                            (ℤ 𝑞      ×ℤ𝑞       )
+                                              1×𝑚    𝑚×1                                  0.149 (ms)
+        𝑇𝑚𝑢𝑙𝑅5                              (𝑅𝑞 × 𝑅𝑞 )
+        𝑇𝑚𝑢𝑙8                              (ℤ 1×𝑚
+                                              𝑞   × ℤ 𝑚×1
+                                                      𝑞    )                              0.098 (ms)
+        𝑇𝑚𝑢𝑙9                         (ℤ 𝑞
+                                          1×(𝑚+𝑑)
+                                                  ×ℤ𝑞
+                                                      (𝑚+𝑑)×1
+                                                               )                          0.141 (ms)
+                                              2𝑚×𝑛     𝑛×1                                7.705 (ms)
+         𝑇𝑚𝑢𝑙10                            (ℤ 𝑞    ×ℤ𝑞 )
+
+
+     For the comparison of computational cost, Table 6 presents the encryption and decryption
+ times of each scheme. The proposed scheme’s computational cost during encryption is
+ increased by the d-dimensional extension of the public key; the cost attributable to multiplying
+ the ciphertext by the number of users u is also shown in Table 6. Regarding decryption, the
+ proposed scheme facilitates the selection of specific private keys that have attributes relevant
+ to the access structure for decryption, which results in this scheme having a shorter
+ computational time compared with the other schemes.
+     Moreover, in contrast to the other LWE-assumption-based schemes, which use the
+ 𝑮𝒆𝒏𝑻𝒓𝒂𝒑 trapdoor function for parameter setting, the proposed scheme employs the
+ 𝑻𝒓𝒂𝒑𝑮𝒆𝒏 trapdoor function for parameter setting. The numbers of dimensions required by
+ these two functions are 𝑚 ≈ 6𝑛 log 𝑞 and 𝑚 ≈ 2𝑛 log 𝑞, respectively; therefore, to ensure a
+ fair comparison, the parameter requirement of the GenTrap trapdoor function was employed to
+ set the parameters. Given that dimension constitutes a crucial part of cost calculation, the
+ proposed scheme might have produced an even better result than that shown in Table 6.
+
+
+                                Table 6: Computation Cost
+    Scheme                             Encryption                                   Decryption
+Liang et al. [13]       𝐿 ∗ 𝑇𝑎𝑑𝑑1 + (𝐿 + 2) ∗ 𝑇𝑚𝑢𝑙1 ≈ 871.978 (𝑚𝑠)             𝑇𝑚𝑢𝑙5 ≈ 5334.267 (𝑚𝑠)
+ Yao et al. [21] (𝐿 + 1) ∗ 𝑇𝑚𝑢𝑙2 + (2 + 𝐿 ⌈𝑙𝑜𝑔 𝑞⌉) ∗ 𝑇𝑚𝑢𝑙3 ≈ 1048.066 (𝑚𝑠)       𝐿 ⌈𝑙𝑜𝑔 𝑞⌉ ∗ 𝑇𝑚𝑢𝑙6 ≈
+                                                                                    128.853 (𝑚𝑠)
+ Luo et al. [14]        𝐿 ∗ 𝑇𝑎𝑑𝑑1 + (𝐿 + 2) ∗ 𝑇𝑚𝑢𝑙1 ≈ 871.978 (𝑚𝑠)              𝑇𝑚𝑢𝑙7 ≈ 898.175 (𝑚𝑠)
+Susilo et al. [19]     𝐿 ∗ 𝑇𝑎𝑑𝑑1 + (𝐿 + 2) ∗ 𝑇𝑚𝑢𝑙1 ≈ 871.978 (𝑚𝑠))              𝑇𝑚𝑢𝑙7 ≈ 898.175 (𝑚𝑠)
+Zhang et al. [22]            𝐿 ∗ 𝑇𝑚𝑢𝑙𝑅1 + 𝑇𝑚𝑢𝑙𝑅2 ≈ 0.377 (𝑚𝑠)                  𝑆 ∗ 𝑇𝑚𝑢𝑙𝑅1 + 𝑇𝑚𝑢𝑙𝑅3 ≈
+                                                                                    0.076 (𝑚𝑠)
+ Li et al. [11]          (𝑆 + 1) ∗ 𝑇𝑚𝑢𝑙𝑅3 + 2 ∗ 𝑇𝑚𝑢𝑙𝑅4 ≈ 1.06 (𝑚𝑠)               1
+                                                                                ( 𝐿 + 1) ∗ 𝑇𝑚𝑢𝑙𝑅5 ≈
+                                                                                 3
+                                                                                      2.626 (𝑚𝑠)
+ Li et al. [10]          (2𝐿 − 𝑆) ∗ 𝑇𝑚𝑢𝑙1 + 𝑇𝑚𝑢𝑙3 ≈ 478.213 (𝑚𝑠)               L ∗ Tmul8 ≈ 4.888 (𝑚𝑠)
+  Jinqiu et al.               𝑆 ∗ 𝑇𝑚𝑢𝑙10 + 𝑇𝑚𝑢𝑙3 ≈ 39.168 (𝑚𝑠)                 𝑆 ∗ 𝑇𝑚𝑢𝑙8 ≈ 0.488 (𝑚𝑠)
+      [20]
+
+                                                      25
+            Special Issue - Post-Quantum Cryptography                   Communications_of_the_CCISA
+                                                                           Vol._31__No._1__Feb._2025
+
+
+
+
+ CP-ABPRE              𝑢 ∗ (𝑆 ∗ 𝑇𝑚𝑢𝑙3 + 𝑇𝑚𝑢𝑙2 )≈ 𝑢 ∗ 8.603 (𝑚𝑠)              𝑆 ∗ 𝑇𝑚𝑢𝑙9 ≈ 0.703 (𝑚𝑠)
+
+
+
+      Encryption              u = 10                       u = 50                    u = 100
+     CP-ABPRE               ≈ 86.03 (𝑚𝑠)                ≈ 430.15 (𝑚𝑠)              ≈ 860.3 (𝑚𝑠)
+
+
+7 Conclusions
+
+   Although lattice-based CP-ABPRE schemes exist, the proposed CP-ABPRENI scheme has
+some more features than these schemes. The proposed scheme provides multi-hop re-encryption
+operations for the easier sharing of encrypted data, has a non-interactive design that reduces
+KGC’s load and reduces the transmission costs involved in an interaction, uses an invisible proxy
+that facilitates the decryption process for users, supports collision-resistance to prevent
+adversaries from colluding in decryption, and embeds AND-gate and OR-gate access structures
+into the ciphertexts. In addition, the proposed scheme reaches the IND-CPA security under the
+decision LWE assumption. However, this scheme does not surpass all the other schemes
+considered for comparison in terms of transmission and computational costs. An increase in
+ciphertext complexity increases the encryption costs and ciphertext length.
+      Overall, the proposed scheme is suitable for data-sharing environments, such as companies
+or schools, in which a higher-level data owner with more attributes might need to transfer its
+authority to access encrypted data to a lower-level user with fewer attributes. The encrypted data
+can be stored in the proxy server in advance. When the data owner wants to share the data with
+others, it simply sends the re-encryption keys to the proxy server. The proxy server can then
+share the re-encrypted data with other users by re-encrypting the original encrypted data.
+    Despite the additional features of the proposed scheme, it still requires improvements in its
+encryption costs and access structure. Therefore, future works will attempt to enhance the
+efficiency and flexibility of this scheme, particularly by reducing the computational and
+transmission costs for ciphertexts. Alternatively, attempts may be made to extend ciphertexts
+into multibit messages to enhance the proposed scheme’s practicality. Another possible direction
+for future research involves investigating the proposed scheme’s security against chosen-
+ciphertext attacks.
+
+References
+
+[1] M. Ajtai. “Generating hard instances of lattice problems,” In Proceedings of the twenty-
+    eighth annual ACM symposium on Theory of computing, pp. 99–108, 1996.
+[2] M. Ajtai. “Generating hard instances of the short basis problem,” In International
+                                                   26
+            Special Issue - Post-Quantum Cryptography              Communications_of_the_CCISA
+                                                                      Vol._31__No._1__Feb._2025
+
+
+
+
+    Colloquium on Automata, Languages, and Programming, pp. 1–9. Springer, 1999.
+[3] M. Ajtai and C. Dwork. “A public-key cryptosystem with worst-case/average-case
+    equivalence,” In Proceedings of the twenty-ninth annual ACM symposium on Theory of
+    computing, pp. 284–293, 1997.
+[4] X. Boyen. “Attribute-based functional encryption on lattices,” In Theory of Cryptography
+    Conference, pp. 122–142. Springer, 2013.
+[5] Z. Chen, P. Zhang, F. Zhang, and J. Huang. “Ciphertext policy attribute-based encryption
+    supporting unbounded attribute space from R-LWE,” KSII Transactions on Internet and
+    Information Systems (TIIS), 11(4):2292–2309, 2017.
+[6] P. Dutta, W. Susilo, D. H. Duong, J. Baek, and P. S. Roy. “Identity-based unidirectional
+    proxy re-encryption in standard model: A lattice-based construction,” In International
+    Conference on Information Security Applications, pp. 245–257. Springer, 2020.
+[7] P. Dutta, W. Susilo, D. H. Duong, and P. S. Roy. “Collusion-resistant identity-based proxy
+    re-encryption: Lattice-based constructions in standard model,” Theoretical Computer
+    Science, 871:16–29, 2021.
+[8] T. S. Fun and A. Samsudin. “Lattice ciphertext-policy attribute-based encryption from
+    Ring-LWE,” In 2015 International Symposium on Technology Management and Emerging
+     Technologies (ISTMET), pp. 258–262. IEEE, 2015.
+[9] C. Gentry, C. Peikert, and V. Vaikuntanathan. “Trapdoors for hard lattices and new
+     cryptographic constructions,” In Proceedings of the fortieth annual ACM symposium on
+     Theory of computing, pp. 197–206, 2008.
+[10] J. Li, C. Ma, and K. Zhang. “A novel lattice-based ciphertext-policy attribute-based proxy
+     re-encryption for cloud sharing,” In International Symposium on Security and Privacy in
+     Social Networks and Big Data, pp. 32–46. Springer, 2019.
+[11] J. Li, J. Peng, and Z. Qiao. “A ring learning with errors-based ciphertext-policy attribute-
+     based proxy re-encryption scheme for secure big data sharing in cloud environment,” Big
+     Data, 2022.
+[12] X. Liang, Z. Cao, H. Lin, and J. Shao. “Attribute based proxy re-encryption with delegating
+     capabilities,” In Proceedings of the 4th International Symposium on Information, Computer,
+     and Communications Security, pp. 276–286, 2009.
+[13] X. Liang, J. Weng, A. Yang, Lisha Yao, Zike Jiang, and Zhenghao Wu. “Attribute-based
+     conditional proxy re-encryption in the standard model under LWE,” In European
+     Symposium on Research in Computer Security, pp. 147–168. Springer, 2021.
+[14] F. Luo, S. Al-Kuwari, F. Wang, and K. Chen. “Attribute-based proxy re-encryption from
+     standard lattices,” Theoretical Computer Science, 865:52–62, 2021.
+
+                                                  27
+            Special Issue - Post-Quantum Cryptography              Communications_of_the_CCISA
+                                                                       Vol._31__No._1__Feb._2025
+
+
+
+
+[15] D. Micciancio and C. Peikert. “Trapdoors for lattices: Simpler, tighter, faster, smaller,” In
+     Annual International Conference on the Theory and Applications of Cryptographic
+     Techniques, pp. 700–718. Springer, 2012.
+[16] O. Regev. “On lattices, learning with errors, random linear codes, and cryptography,”
+     Journal of the ACM (JACM), 56(6):1–40, 2009.
+[17] P. W. Shor. “Algorithms for quantum computation: Discrete logarithms and factoring,” In
+     Proceedings 35th annual symposium on foundations of computer science, pp. 124–134.
+     IEEE, 1994.
+[18] K. Singh, C. P. Rangan, R. Agrawal, and S. Sheshank. “Provably secure lattice based
+     identity based unidirectional pre and pre+ schemes,” Journal of Information Security and
+     Applications, 54:102569, 2020.
+[19] W. Susilo, P. Dutta, D. H. Duong, and P. S. Roy. “Lattice-based HRA-secure attribute-based
+     proxy re-encryption in standard model,” In European Symposium on Research in Computer
+     Security, pp. 169–191. Springer, 2021.
+[20] W. Tan, H. Ding, J. Hou, C. Peng. “Quantum resistant multi-feature attribute-based proxy
+     re-encryption scheme for cloud services,” Computer Modeling in Engineering & Sciences,
+     138(1):917–938, 2024.
+[21] L. Yao, J. Weng, and B. Wang. “Conditional attribute-based proxy re-encryption and its
+     instantiation,” Cryptology ePrint Archive, 2022.
+[22] E. Zhang, P. Yaoyao, and D. Jiao. “RLWE-based ciphertext-policy attribute proxy re-
+     encryption,” Journal on Communications, 39(11):129, 2018.
+[23] E. S. Zhuang, C. I. Fan, and I. H. Kuo. “Multiauthority attribute-based encryption with
+     dynamic membership from lattices,” IEEE Access, 10:58254–58267, 2022.
+
+
+
+
+                                                   28
+

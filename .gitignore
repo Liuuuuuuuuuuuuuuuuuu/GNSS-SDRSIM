@@ -25,10 +25,10 @@ dist/
 # Dependency files
 *.d
 
-# BRDM folder: keep folder, ignore RNX contents
+# BRDM folder: keep documentation, ignore BNC output contents
 !BRDM/
-BRDM/*.rnx
-BRDM/*.rnx:Zone.Identifier
+BRDM/*
+!BRDM/README.md
 
 # IDE
 .vscode/
@@ -44,6 +44,8 @@ Thumbs.db
 # Runtime artifacts
 runtime_logs/*
 !runtime_logs/.gitkeep
+iq_recordings/*
+!iq_recordings/README.md
 perf.data
 
 # Python cache leftovers

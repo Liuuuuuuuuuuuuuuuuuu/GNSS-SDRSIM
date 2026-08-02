@@ -33,7 +33,7 @@ GUI_SRC_DIRS := $(shell find gui -type d)
 INCLUDE_DIRS := $(shell find include -type d 2>/dev/null)
 GUI_CPP_SRCS := $(shell find gui -type f -name '*.cpp')
 COMMON_SRCS = src/apps/cli/main.c src/core/globals.c src/core/runtime_state.c src/core/bch.c src/nav/navbits.c src/core/channel.c src/nav/rinex.c src/nav/rinex_catalog.c src/nav/orbits.c src/geo/coord.c src/geo/path.c src/nav/iono.c src/runtime/gnss_rx.c \
-			 src/runtime/usrp_wrapper.cpp src/runtime/rid_rx.cpp src/runtime/rid_runtime_utils.c src/runtime/wifi_rid_rx.c src/runtime/ble_rid_rx.c src/apps/gui/main_gui.cpp cuda/cuda_runtime_info.c $(GUI_CPP_SRCS)
+			 src/runtime/usrp_wrapper.cpp src/runtime/iq_recorder.cpp src/runtime/rid_rx.cpp src/runtime/rid_runtime_utils.c src/runtime/wifi_rid_rx.c src/runtime/ble_rid_rx.c src/apps/gui/main_gui.cpp cuda/cuda_runtime_info.c $(GUI_CPP_SRCS)
 COMMON_OBJS = $(addprefix $(OBJ_DIR)/,$(COMMON_SRCS))
 COMMON_OBJS := $(COMMON_OBJS:.c=.o)
 COMMON_OBJS := $(COMMON_OBJS:.cpp=.o)
@@ -78,7 +78,8 @@ GNSS_LAUNCHER = gnss-sim
 .PHONY: all release rebuild all-gpu-binaries check-gpu-series-support print-gencode-fat clean \
 	cuda-smoke cuda-doctor cuda-heal package-deb package-appimage \
 	run-wifi-auto install-desktop-icon test-path-model test-rid-runtime \
-	test-global-state test-sanitize source-check
+	test-global-state test-iq-recorder test-rf-mode-utils test-channel-time-sync \
+	test-sanitize source-check
 
 SUPPORTED_GPU_BIN_NAMES =
 ifneq ($(HAS_SM_61),)
@@ -253,6 +254,26 @@ test-global-state:
 	$(CC) $(CFLAGS) scripts/tests/global_state_test.c src/core/runtime_state.c \
 		-o $(OBJ_DIR)/tests/global_state_test -pthread
 	@$(OBJ_DIR)/tests/global_state_test
+
+test-iq-recorder:
+	@mkdir -p $(OBJ_DIR)/tests
+	$(CXX) -I. $(addprefix -I,$(INCLUDE_DIRS)) -O2 -Wall -Wextra -std=c++17 \
+		scripts/tests/iq_recorder_test.cpp src/runtime/iq_recorder.cpp \
+		-o $(OBJ_DIR)/tests/iq_recorder_test -pthread
+	@$(OBJ_DIR)/tests/iq_recorder_test
+
+test-rf-mode-utils:
+	@mkdir -p $(OBJ_DIR)/tests
+	$(CXX) -I. $(addprefix -I,$(INCLUDE_DIRS)) -O2 -Wall -Wextra -std=c++17 \
+		scripts/tests/rf_mode_utils_test.cpp gui/core/runtime/rf_mode_utils.cpp \
+		-o $(OBJ_DIR)/tests/rf_mode_utils_test
+	@$(OBJ_DIR)/tests/rf_mode_utils_test
+
+test-channel-time-sync:
+	@mkdir -p $(OBJ_DIR)/tests
+	$(CC) $(CFLAGS) scripts/tests/channel_time_sync_test.c src/core/channel.c \
+		-o $(OBJ_DIR)/tests/channel_time_sync_test -lm
+	@$(OBJ_DIR)/tests/channel_time_sync_test
 
 test-sanitize:
 	@mkdir -p $(OBJ_DIR)/tests

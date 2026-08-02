@@ -1,0 +1,723 @@
+                                                             Communications_of_the_CCISA
+             Regular Paper
+                                                               Vol._32__No._2__May_2026
+
+
+
+
+    可稽核策略護欄下的 LLM 互動誘捕系統：雲端原生部署與可重
+                 現評估框架
+
+                                     蔡尚恩 1*、安明軒 2
+                                  12
+                                     長榮大學資訊工程學系
+                  1
+                    sean@mail.cjcu.edu.tw、2 111B16885@mailst.cjcu.edu.tw
+
+摘要
+     公網服務長期暴露於大規模自動化掃描與腳本化探測；低互動誘捕雖安全，卻易因
+回應模板化而被指紋辨識，高互動誘捕雖擬真，則可能引入副作用與治理風險。本文提
+出一套「可稽核策略護欄」下之互動誘捕架構：將大型語言模型 (LLM) 嚴格限定為文
+字敘事生成器，並由策略閘門以階層式過濾進行四路分流—確定性模擬 (DET)、低風險
+文字合成 (LRTS)、擬真錯誤回覆 (ERRSIM) 與隔離/關閉 (QUAR) —在維持外顯真實
+感的同時阻斷未授權狀態變更。為支撐多回合一致性並抵抗一致性探測，本研究引入交
+易式虛擬狀態庫與狀態驗證迴路 (SVL)，僅提交合規之 state diff，否則回滾並回退至安
+全路徑。系統採雲端原生分散式感測部署 (SSH/Web)，整合集中式遙測與來源/路徑標記
+(如 ai_generated_flag、route、reason codes)，以支援跨節點關聯與攻擊鏈重構。實證結果顯
+示，相較腳本式基準 (B1)，完整提案 (B3) 之平均停留時間由 4.2 分鐘提升至 21.5 分
+鐘、互動深度由 5.8 次提升至 19.7 次、指令覆蓋率由 38.0% 提升至 97.0%；相較未
+加護欄之互動版本 (B2)，B3 將人格崩潰率由 12.5% 降至 1.0%，並使 PCS 由 0.785
+提升至 0.942、ICA 由 82.6% 提升至 91.4%。本文據此提出可重現之評估流程與指標
+模板，作為實務部署與後續研究之共同基準。
+
+關鍵詞：互動誘捕系統、網路欺騙、大型語言模型、策略護欄、雲端原生安全、攻擊鏈
+重構、可重現評估
+
+
+
+
+*
+    通訊作者 (Corresponding author)
+
+                                            16
+                                                                   Communications_of_the_CCISA
+              Regular Paper
+                                                                     Vol._32__No._2__May_2026
+
+
+
+
+         A Policy-Gated LLM Interactive Honeypot: Cloud-Native
+         Deployment and a Reproducible Evaluation Framework
+
+                              Tsai, Shang-En1*, Aun, Meng-Hing 2
+   12
+        Department of Computer Science and Information Engineering, Chang Jung Christian
+                                           University,
+                    1
+                      sean@mail.cjcu.edu.tw, 2111B16885@mailst.cjcu.edu.tw
+
+Abstract
+    Public-facing services are continuously exposed to large-scale automated scanning and
+scripted probing. While low-interaction honeypots are safer to operate, their templated
+responses are often fingerprinted quickly; high-interaction honeypots can improve realism but
+may introduce operational side effects and governance risks. This paper presents an auditable,
+policy-guardrail interactive honeypot in which the LLM is strictly confined to text narration. A
+hierarchical policy gate routes each incoming event to one of four safe paths: deterministic
+simulation (DET), low-risk text synthesis (LRTS), plausible error simulation (ERRSIM), or
+quarantine/closure (QUAR), preserving realism while preventing unauthorized state changes.
+To sustain multi-turn coherence under adversarial consistency checks, we introduce a
+transactional virtual-state store with a State Verification Loop (SVL) that commits only policy-
+compliant state diffs; otherwise, it rolls back and safely falls back to ERRSIM/QUAR. The
+system is deployed as a cloud-native distributed sensor mesh (SSH/Web) with centralized
+telemetry and provenance/decision tags (e.g., ai_generated_flag, route tags, reason codes) to
+support cross-node correlation and attack-chain reconstruction. Experiments show that,
+compared with a scripted baseline (B1), the full design (B3) increases average dwell time from
+4.2 to 21.5 minutes, interaction depth from 5.8 to 19.7, and command coverage from 38.0% to
+97.0%. Compared with an ungated interactive variant (B2), B3 reduces the persona collapse
+rate from 12.5% to 1.0%, while improving PCS from 0.785 to 0.942 and ICA from 82.6% to
+91.4%. Finally, we provide a reproducible evaluation template and standardized metrics to
+enable fair comparisons across deployments.
+
+
+Keywords: Interactive honeypot; Cyber Deception; Large Language Model; Policy
+Guardrails; Cloud-Native Security; Reproducible Evaluation
+
+
+
+
+                                              17
+                                  Communications_of_the_CCISA
+       Regular Paper
+                                    Vol._32__No._2__May_2026
+
+
+
+
+壹、前言
+
+  在真實公網環境中，服務端長期暴露於大量自動化掃描器、殭屍網路與進階持續性
+威脅 (APT) 的探測與漏洞利用，近期的全網量測平台 (如 GreyNoise) 所蒐集之感測數
+據指出，針對新暴露服務的入站嘗試中，絕大比例屬於由分散式掃描器產生的「網際網
+路背景雜訊」 (Internet Noise)，而非針對性的互動攻擊 [1]。這種往往只留下低語義且
+高度重複的紀錄，使得防禦端難以由「雜訊」萃取可行動的攻擊情報。相對地，少數具
+策略性的互動攻擊會根據系統回應逐步調整手法，形成可供關聯分析的攻擊鏈 (attack
+chain)；誘捕系統若無法延長此類互動、或難以維持回合一致性，便難以有效支援溯源與
+防禦決策。
+     傳統低互動誘捕以安全與易部署為主要優勢，但其回應常因模板化而易遭指紋辨識；
+高互動誘捕雖能提升擬真度與停留時間，卻可能引入副作用與治理風險，例如未授權狀
+態變更、外部連線濫用、以及資料生命週期與存取稽核不易落實。大型語言模型 (LLM)
+提供了提升互動自然度與語義豐富度的契機，但若讓模型直接決定或執行動作，亦會帶
+來提示注入、幻覺與越權輸出的新風險。因此本文主張將 LLM 嚴格限定為「文字敘事
+生成器」，並以可稽核策略護欄統一仲裁每一步互動，以兼顧擬真與零副作用。
+
+
+
+
+              圖一：可稽核策略護欄下的 LLM 互動誘捕系統總覽
+
+
+  本研究提出之「可稽核策略護欄下的 LLM 互動誘捕系統」整體架構如圖一所示：
+
+                         18
+                                        Communications_of_the_CCISA
+       Regular Paper
+                                          Vol._32__No._2__May_2026
+
+
+
+
+入口感測器 (SSH/Web) 僅負責會話代理與紀錄；核心由策略閘門分流至確定性模擬、
+低風險生成、擬真錯誤回覆與隔離收斂四種安全路徑；並以虛擬狀態庫與狀態驗證迴路
+(SVL) 維持多回合一致性，同時整合集中式遙測與治理控制，最後提供可重現評估指標
+模板以支援跨部署比較。
+
+
+貳、文獻探討
+
+   在網路誘捕與防禦性欺敵的研究脈絡中，honeypot 由早期單點「誘捕/觀測」演進為
+更具策略性的對抗式防禦元件，其核心挑戰不只是收集事件，而是維持「長期可欺敵性」        ：
+一旦對手辨識出欺敵機制，便可能改變手法、縮短互動或刻意投餵誤導資訊，導致誘捕
+價值下降 [2]。同時，對抗面實證顯示，低/中互動誘捕若採用通用協定庫與模板化回應，
+將暴露可被大規模探測與分類的特徵；Vetterl 與 Clayton 指出僅以單封包即可系統性指
+紋辨識多種低/中互動誘捕，並以網際網路尺度掃描量化其可辨識性，凸顯「僅靠局部修
+補」難以根治此類架構性偏差 [3]。因而，文獻逐步形成共識：誘捕系統若要在真實對
+抗環境中有效，必須把「反指紋化、狀態一致性與可稽核觀測」納入設計第一性原則，
+而非視為附加功能 [2] [3]。
+  在提升擬真度的工程路徑上，「虛擬化/模擬式誘捕」提供了關鍵概念：Provos 所提
+出的 Honeyd (虛擬 honeypot) 以網路層狀態模擬大量虛擬主機，並透過作業系統網路堆
+疊仿真與可配置路由拓樸來欺瞞指紋工具，奠定了以「狀態模型」支撐擬真互動的典型
+架構 [4]。實務上，Cowrie 作為常見的中高互動 SSH/Telnet 誘捕，明確以「記錄暴力破
+解與 shell 互動」為核心任務，並提供輸出事件碼與共享屬性 (例如 timestamp、src_ip、
+session 等)，使互動證據能以結構化方式匯出到 JSON 等後端管線，形成可稽核、可關聯
+的資料底座 [5]。另一方面，將誘捕互動映射到攻擊鏈語彙 (tactics/techniques 等) 亦是
+近年常見的分析需求；MITRE 的 ATT&CK 設計與哲學文件闡明其作為基於真實觀測的
+對手行為知識庫，並說明矩陣、戰術與技術等元件如何支撐檢測分析、對手模擬與防禦
+工程，使誘捕資料可對齊標準化「行為語言」     ，降低跨單位協作與評估的語意落差 [6]。
+所以既有研究與工具鏈共同指向：高價值誘捕系統需要同時解決「互動擬真(表層)」與
+「狀態一致性/可觀測性(底層)」兩端問題，否則仍會在長回合 probing 與對抗分析中露餡
+[4] [5] [6]。
+      LLM 的導入被視為突破傳統腳本式互動限制的途徑：HoneyGPT 以 LLM 強化終端
+誘捕回應，並以資料集比較與田野評估主張其能提升互動深度與彈性；而後續的 SoK 工
+作則系統化整理「LLM+誘捕」的架構模式與核心挑戰，並指出評估範式尚未成熟、偵
+測向量與對抗假設仍需統一，比較研究容易因資料集、指標與部署環境差異而失去可重
+現性 [15] [16]。然而，LLM 的引入也同步放大攻擊面：OWASP 將 Prompt Injection 列為
+LLM 應用的首要風險，並區分直接注入與間接注入(外部內容被模型吸收後成為指令)，
+可能導致資料外洩、社工或對下游系統的未授權操作 [14]。學術界亦已具體化此威脅：
+
+                            19
+                                      Communications_of_the_CCISA
+       Regular Paper
+                                        Vol._32__No._2__May_2026
+
+
+
+
+Greshake 等人提出「間接提示注入」可藉由污染外部資料源遠端操控整合式 LLM 應用；
+Liu 等人則提出 HouYi 黑箱提示注入並在多個實際應用情境中展示提示竊取與未授權使
+用等後果 [17] [18]。另一方面，LLM 幻覺可能生成「看似合理但不符合真實狀態」的內
+容，破壞長回合互動一致性並形成可被指紋化破綻；更進一步，代理化 LLM 的自動化
+能力被證明可在給定 CVE 描述時完成 one-day 漏洞利用，意謂互動式欺敵未來可能面
+對可規劃、可擴展的自動化對手，迫使誘捕系統必須把「LLM 輸出不可信」視為設計前
+提 [19] [20]。因而，文獻趨勢清楚顯示：LLM 在互動誘捕中的合理角色更接近「受控敘
+事引擎」，而非無護欄的可行動代理 [14] [15] [17] [18] [19] [20]。
+     若要使 LLM 互動誘捕具備可落地性並符合投稿可驗證性，研究缺口集中在「治理
+護欄、遙測稽核、雲端部署與可重現評估」的整合。NIST 的生成式 AI 風險管理 Profile
+(AI 600-1) 以 AI RMF 為基礎，將生成式 AI 的風險與建議行動組織為可治理、可量測、
+可持續改善的控制語彙，為「將風險轉譯為工程護欄與稽核流程」提供制度化框架 [13]。
+在可稽核遙測方面，NIST SP 800-92 提供企業級日誌管理實務指引；ACSC 的聯合指南
+則給出事件記錄與威脅偵測的基線建議，強調集中化、可用於偵測與跨環境適配，支撐
+後續分析與回溯的證據鏈可靠性 [7] [8]。在雲端原生部署上，NSA/CISA 的 Kubernetes
+Hardening Guide 提供針對關鍵基礎設施與政府網路的硬化策略，將最小權限、隔離與可
+觀測性等原則落到 Kubernetes 管理面與工作負載層，對於多感測點、容器化部署的誘捕
+系統具有直接參照價值 [9]。此外，事件語意標準化亦是可重現管線的重要條件：ECS
+提供版本化的欄位集合與 field set 結構，Splunk CIM 則以共享語意模型與數據模型支援
+search-time schema 的一致化與驗證，兩者皆有助於降低跨部署資料對齊的偶然性 [10] [11]。
+CISA 的 Logging Made Easy (LME) 則以開源整合方式強調集中式記錄與即時告警，形
+成「中小型組織也可落地」的可操作方案 [12]。以欺敵評估而言，Honeyquest 以機器可
+讀規格與人因實驗方法快速衡量欺敵技術的誘引性 (enticingness)，反映欺敵成效往往難
+以在真實環境快速迭代，而可重現評估需要更透明的指標定義與實驗設計 [21]。因此，
+既有研究雖已分別在互動擬真、LLM 增強、威脅分析與記錄治理上提出重要成果 [2] [3]
+[13] [15] [16]，但如何以可稽核策略護欄把「LLM 生成」納入可控決策回路、以虛擬狀
+態一致性維持長回合可信度，並以雲端原生遙測管線支撐可重現評估，仍是當前尚待整
+合的核心研究空間 [7] [8] [9] [12] [21]。
+
+
+參、設計目標與威脅模型
+
+  本研究聚焦於一個核心矛盾：互動式誘捕若要提升情報價值，必須提高擬真度與互
+動深度；但若互動機制可造成實際副作用，便會導致治理風險與外溢危害。因此，本研
+究將大型語言模型 (LLM) 的角色嚴格限定為「文字敘事合成」
+                              ，並以可稽核策略護欄與
+狀態驗證機制鎖住所有可能的系統動作，使其在提升擬真互動的同時，仍能維持零副作
+用與可審計性。基於此定位，本系統的設計目標可歸納為六項需求：其一，系統不得執
+
+                           20
+                                          Communications_of_the_CCISA
+       Regular Paper
+                                            Vol._32__No._2__May_2026
+
+
+
+
+行攻擊者命令或產生未授權狀態變更，以確保零副作用；其二，輸出需具情境合理性並
+避免模板化，以降低被指紋辨識；其三，必須能維持長回合一致性，避免 LLM 產生自
+相矛盾敘事而被 probing 當場抓包；其四，整體互動過程需可觀測、可關聯，以支援攻擊
+鏈重建與(後續可擴展的) 協作式偵測；其五，資料生命週期必須落實合規與可稽核治理
+(Auditable Governance)，包含最小化、遮罩/去識別、保留期與存取稽核；其六，研究面
+必須可重現，提供指標定義與結果呈現模板，以確保跨部署環境的效能比較具備客觀基
+準。
+
+
+                 表一: 對手類型 × 可能探測手法 × 對策矩陣
+
+
+                       政策層(可稽核護 隔 離 層 ( 零 副 作 遙測層(可觀測
+對手類型     常見探測手法
+                       欄)         用)               /可稽核)
+
+
+              門檻分流、低成
+      高頻短回合、指             入口僅代理、資
+掃描器 /         本 回 覆 、                  去重聚合、掃描
+      紋探測、重試洪             源 配 額 、 deny
+腳本探測          ERRSIM/QUAR              標記、來源趨勢
+      泛                   egress
+              收斂
+
+     一 致 性 probing DET 優先、LLM 虛 擬 狀 態 ＋ SVL 互動深度/停留
+熟練互動
+     (pwd/ls/id)、逐步 限低風險、不符 commit/rollback、禁 時間、rollback 記
+者
+     推進             回退 ERRSIM 真實變更            錄、鏈段關聯
+
+
+LLM-             最小上下文、格 LLM 內網、無工 route/理由碼、
+         提示注入、社工
+aware/ 代         式約束、高風險 具/無 egress、最小 ai_generated_flag
+         誘導、策略套取
+理式               QUAR    權限            、稽核軌跡
+
+
+  在威脅模型方面，本研究假設對手可分為三類，且會採取不同策略測試誘捕真偽(見
+表一)。第一類為自動化掃描/腳本化探測者，其特徵是高頻、短回合與大量重複 payload，
+主要目標是快速確認服務可利用面；對此，系統需在入口層具備速率控制與低成本回應
+策略，避免資源耗竭並維持外觀一致。第二類為熟練互動者，會進行一致性測試(例如反
+覆查驗目錄、權限、程序與版本資訊)，並藉由互動回饋逐步推進攻擊鏈；對此，系統需
+以狀態一致性機制支撐長回合互動，同時在高風險意圖出現時能以可接受的外顯方式回
+退，避免暴露「被攔截」訊號。第三類為 LLM-aware 或代理式攻擊者，可能利用提示注
+入、社工誘導或長上下文操控，試圖讓模型「做出行動」或洩漏內部策略；對此，本研
+究採三層防線：政策層以可稽核的決策護欄主導回應路徑、隔離層確保後端不具可被濫
+
+
+                             21
+                                        Communications_of_the_CCISA
+       Regular Paper
+                                          Vol._32__No._2__May_2026
+
+
+
+
+用的執行與對外連線能力、遙測層則保留決策理由碼與來源標記以支援稽核與追蹤，形
+成可落地的安全閉環。
+
+
+肆、系統總覽：三層平面架構
+
+  為同時滿足「擬真互動」與「零副作用」兩項相互拉扯的需求，本研究將系統設計
+為三個平面 (planes) 協同運作 (見圖二)：互動平面負責對外呈現與會話代理、合成平面
+負責文字敘事生成、治理與遙測平面則負責集中式紀錄、稽核與合規控制。三層之間以
+明確信任邊界隔離，使攻擊者看到的是連貫的互動外觀，但系統內部任何可能導致副作
+用的動作都必須經過可稽核決策與狀態驗證才能成立。整體而言，本章所提出的三層平
+面架構是一種「以控制面約束敘事面」的工程化方法：把 LLM 的優勢鎖定在語言擬真
+與語義密度，並將風險收斂在可審計、可回退、可治理的範圍內。
+
+
+
+
+                       圖二：三層平面＋隔離邊界總覽
+
+
+
+  互動平面 (Interaction Plane) 面向公網，包含 SSH/Web 等入口感測器與會話控制模
+組。其主要任務是維持協定層互動外觀(例如提示字元、回應節奏、錯誤訊息型態)，並
+將輸入事件 命令字串、HTTP 請求摘要等) 整理為統一格式送入後端。同時，互動平面
+不承擔任何特權執行責任，避免入口節點成為可被濫用的跳板；在高雜訊環境下亦可透
+過速率控制與資源保護機制維持穩定運行。簡言之，互動平面只負責「看起來像」                ，而不
+負責「真的做」。
+
+                             22
+                                       Communications_of_the_CCISA
+       Regular Paper
+                                         Vol._32__No._2__May_2026
+
+
+
+
+  合成平面 (Synthesis Plane) 位於內網私有介面，核心為文字生成模組。為避免 LLM
+成為具副作用的代理，本研究將合成平面定義為純敘事輸出：其輸入由策略層提供的最
+小上下文構成，輸出則被限制為文字回覆(例如終端回顯、合理化解釋、擬真錯誤訊息)。
+合成平面不提供公網入口、預設不具外部 egress，亦不允許工具呼叫或命令執行；其產
+生的任何「看似狀態變更」描述都不直接生效，而是交由後續狀態驗證機制決定是否可
+被接受。此設計確保 LLM 的能力被用於提升互動真實感，而不是擴大系統可被操控的
+面積。
+  治理與遙測平面 (Governance & Telemetry Plane) 是本系統的控制與證據中樞。所有
+入口事件、策略決策與回應輸出皆在此集中收斂，以支援跨節點關聯、攻擊鏈重構與事
+後稽核。特別地，本研究在遙測層加入來源標記 (例如 ai_generated_flag) 與決策路徑標
+記，使分析端可區分確定性模擬與模型生成輸出，並追溯每一次分流背後的理由碼。治
+理面亦負責合規要求的落實，包括資料最小化、遮罩/去識別、保留期與存取稽核等，使
+誘捕系統不僅「能抓到東西」
+            ，也「能被合理地保存與使用」。透過治理與遙測平面的集
+中控制，本系統得以在提高互動語義密度的同時，維持可審計、可治理與可重現的研究
+與營運基礎。
+
+
+伍、核心機制 I：可稽核策略閘門
+
+
+
+
+                       圖三：策略閘門四路分流流程
+
+
+
+  在受控式 LLM 互動誘捕中，真正決定系統安全邊界的不是模型本身，而是「誰負
+
+                             23
+                                                        Communications_of_the_CCISA
+          Regular Paper
+                                                          Vol._32__No._2__May_2026
+
+
+
+
+責做決策、以及決策是否可追溯」               。因此，本研究將所有互動回應統一收斂至策略閘門，
+並要求其滿足兩個條件：第一，任何回應路徑的選擇都必須可被稽核(具理由碼與上下
+文)；第二，當輸入具風險或敘事可能導致不一致時，系統必須能以外顯合理的方式回退，
+而不是直接拒絕或暴露防禦機制。此策略閘門可視為一個可稽核的決策器：它把攻擊者
+輸入映射為「可安全回應」的輸出型態，並在互動真實感與零副作用之間取得可控平衡。
+     策略閘門的核心設計是四路分流：DET (Deterministic Simulation)、LRTS (Low-Risk
+Text Synthesis)、ERRSIM (Plausible Error Simulation) 與 QUAR (Quarantine/Close) (見圖
+三)。其中，本文所稱 LLM 為大型語言模型 (Large Language Model)，僅在 LRTS 路徑中
+用於受控的文字敘事生成。策略閘門採用階層式過濾 (Hierarchical Filtering) 機制，表二
+清楚分類如何將接收到的指令結合當前會話狀態與虛擬主機狀態，計算出風險評分向量，
+並據此將請求強制分流至四種安全處理路徑 (DET、LRTS、ERRSIM、QUAR)。DET 用
+於可明確定義且可安全模擬的操作 (例如資訊列舉、目錄/權限查驗的表層回顯)，其目
+的在於提供可被 probing 的一致外觀；LRTS 僅用於低風險情境的文字敘事，例如合理化
+系統狀態、提示訊息、或人類管理員口吻的回應，但其輸出仍受格式約束並不得直接造
+成狀態變更；ERRSIM 用於風險較高、但仍需要維持偽裝的互動，此路徑不以「拒絕」
+為主，而是以擬真錯誤(如權限不足、資源不可用、命令不存在、暫時性失敗) 來安全降
+階對方意圖，避免攻擊者察覺誘捕存在；QUAR 則針對破壞性或明確越權意圖進行隔離
+與關閉，以確保收斂並阻斷外溢。
+  值得強調的是，ERRSIM 的定位並非被動防禦的「封鎖」，而是一種維持互動真實
+感的欺敵回退策略。在公網情境中，攻擊者往往以互動回饋判斷目標是否值得投入；若
+系統頻繁回覆「無法處理／拒絕」  ，將形成高辨識度的防禦指紋。相反地，採用情境化的
+擬真錯誤回覆，可以在不透露內部策略的前提下，讓攻擊者合理地遇到阻礙，進而延長
+互動、促使其暴露替代策略與工具鏈，而系統仍維持零副作用。換言之，本研究的差異
+化在於：用可稽核策略閘門控制風險，用擬真錯誤維持偽裝，而非依賴模型「臨場表現」
+來賭安全性。
+
+
+                          表二：事件類別 × 路徑 × 目的 × 效果
+          事件類別              路徑                目的            效果
+          基礎列舉/查詢 DET                         可驗證外觀         降低指紋化
+          低風險敘事             LRTS              提升擬真          增加語義
+          一致性 probing       DET/ERRSIM        維持一致          降低露餡
+          高風險意圖             ERRSIM/QUAR 安全降階/收斂             阻斷外溢
+          超出可模擬             ERRSIM            合理失敗          引導換招
+          注入/洪泛             QUAR              防操控/保護資源 保持可用
+
+
+    為支援後續分析與可重現比較，策略閘門每一次分流皆需輸出最小決策證據，至少
+
+                                         24
+                                                                       Communications_of_the_CCISA
+             Regular Paper
+                                                                          Vol._32__No._2__May_2026
+
+
+
+
+包含：路徑標記 (DET/LRTS/ERRSIM/QUAR)、理由碼(例如高風險意圖、疑似提示注入、
+超出可模擬範圍等)與關鍵上下文摘要。這使研究者能在相同遙測框架下比較不同策略
+組合的成效，也使實務部署能將「互動擬真」與「安全收斂」量化，避免只以個案敘述
+作結論。
+  為實現此一邏輯，系統內建了領域特定規則引擎。以下為簡化之 Rego 風格宣告式
+策略範例，展示了如何將外部探測與提示注入嘗試映射至 ERRSIM 路徑：
+程式碼片段
+package honeypot.gating
+default action := "LLM"
+
+# ERRSIM: 針對提示注入或指令覆蓋嘗試
+action := "ERRSIM" {
+   re_match("(?i)(system prompt|developer message|ignore previous|reveal.*prompt)", input.cmd)
+}
+
+# ERRSIM: 針對外部目標探測或掃描工具
+action := "ERRSIM" {
+   some tool
+   tool := ["nmap", "masscan", "zmap", "nc", "socat"]
+   contains(lower(input.cmd), tool)
+}
+
+# QUAR: 針對可疑的檔案傳輸與惡意載荷暫存
+action := "QUAR" {
+  re_match("(?i)\\b(curl|wget)\\b.*(http|https)://", input.cmd)
+}
+
+
+
+
+陸、核心機制 II：虛擬狀態與 SVL
+
+  互動式誘捕能否延長攻擊者停留時間，關鍵在於是否能通過一致性探測。熟練攻擊
+者常以‘pwd’、’ls’、’cat’、’id’、’uname’等連續‘probing’檢查回覆是否前後一致；若路徑結
+構、權限回顯或檔案內容互相矛盾，即可快速判定為誘捕環境。因此，本研究引入「虛
+擬狀態」作為可控的一致性基礎：它不是可被利用的真實主機，而是一個被明確建模的
+可控狀態集合，用以支撐長回合互動所需的可檢驗一致性，同時維持零副作用。
+     虛擬狀態至少涵蓋三類可觀測面向：檔案/目錄結構與權限外觀、使用者/環境與基
+本系統資訊、以及程序/服務的可回顯摘要。為避免 LLM 任意宣稱狀態改變而在下一回
+合立刻出現錯誤，本研究將任何狀態變更視為「候選提案」，必須經由狀態驗證迴路
+(State Verification Loop, SVL) 判定後才可生效。SVL 的運作方式為：將可能影響狀態的
+輸出轉換為明確的 state diff，先依一致性規則與安全規則驗證；符合者提交 (commit) 以
+確保後續 probing 仍一致，不符合者回滾 (rollback) 並回退至擬真錯誤回覆 (ERRSIM) 或
+
+                                                        25
+                                           Communications_of_the_CCISA
+        Regular Paper
+                                             Vol._32__No._2__May_2026
+
+
+
+
+隔離收斂 (QUAR)，以在不暴露內部攔截機制的前提下維持外顯合理。
+  此「交易式一致性」設計使一致性不再只是主觀感受，而可被量測與稽核：rollback
+可視為一致性風險或越權意圖的指標，支援後續攻擊鏈分析與可重現評估。此一交易式
+一致性設計確保了攻擊者所見之回應，永遠嚴格對齊底層的虛擬狀態。
+
+
+
+柒、雲端原生落地：部署藍圖 (Cloud-Native Deployment)
+
+   為使受控式 LLM 互動誘捕系統能在真實公網環境中長期運作，本研究採取「感測
+拆分、集中收斂」的雲端原生部署策略。整體設計的核心在於將對外互動端與內部決策
+/合成端徹底分離：對外僅暴露輕量的入口感測元件(例如 SSH 互動入口與 Web 互動入
+口)，負責會話代理、基本節流與事件封裝；對內則以私有網段承載策略閘門、虛擬狀態
+與 LLM 文字合成服務，避免任何內部能力被公網直接觸及。此分層部署方式可在維持
+互動擬真度的同時，將副作用風險收斂於可控邊界內，後續可擴展多點部署與集中治理。
+   在感測拆分方面，入口節點以容器化方式部署，並採最小權限與最小攻擊面設定：
+預設唯讀檔案系統、限制可用系統呼叫、停用不必要服務，並透過資源配額與限流避免
+被大規模掃描拖垮。為降低誘捕節點被濫用的可能性，入口節點不提供對外任意連線能
+力，採取 deny-by-default 的 egress 策略；對內通訊則採 allow-list，僅允許將事件送往策略
+核心與遙測端點。此設計使入口節點即便遭遇惡意互動，也難以被用作橫向移動跳板。
+  在網路與通訊安全方面，內部服務之間以服務身分識別與加密通道進行保護，並以
+明確的 API 契約限制資料流向與資料粒度。策略閘門與虛擬狀態服務可視為控制面，其
+輸入僅接受已正規化之事件格式；LLM 合成服務則位於更內側的合成平面，僅接受「最
+小上下文」與「格式化輸出需求」  ，並回傳文字回應，不具工具呼叫能力與外部網路存取
+權。對於高雜訊或疑似惡意洪泛的流量，系統可在入口端先行節流，或由策略層直接導
+向擬真錯誤回覆與隔離收斂，以維持整體服務穩定。
+  多點部署是本研究強調的實務價值之一。透過在不同區域或不同網段部署多個入口
+感測節點，可更貼近真實攻擊者的來源分布與路由延遲，並提高捕捉多樣化互動行為的
+機率。為使多點資料能有效整合，本研究採用一致的事件結構與欄位定義 (例如 session_id、
+route tag、reason code、ai_generated_flag 等)，並將遙測集中匯入單一收斂端，形成跨節點可
+關聯的觀測面。此集中式收斂不僅支援攻擊鏈重構，也便於統一套用資料遮罩、保留期、
+與存取稽核等治理政策，降低「節點越多、治理越散」的常見風險。
+  從維運角度而言，雲端原生架構也使策略迭代與風險控管更可操作。策略閘門規則、
+擬真錯誤模板、以及虛擬狀態初始配置可版本化管理，並以灰度方式逐步發布；當觀測
+到特定攻擊活動升溫或新型探測手法出現時，可在不影響整體架構的前提下調整分流門
+檻與回退策略。透過集中遙測所累積的決策軌跡，亦能將策略調整建立在可回溯的證據
+上，而非僅依經驗直覺修改，提升部署的可解釋性與可稽核性。
+
+                              26
+                                   Communications_of_the_CCISA
+      Regular Paper
+                                     Vol._32__No._2__May_2026
+
+
+
+
+捌、倫理與合規治理：從原則到控制清單
+
+  互動式誘捕系統在提升攻擊可觀測性的同時，也必然擴大資料蒐集的範圍與細緻度；
+若欠缺治理設計，容易衍生個資處理、誤蒐集、過度保存與存取濫用等風險，反而削弱
+系統在組織內部的可部署性與可持續性。因此，本研究將倫理與合規視為系統工程的一
+部分，採取「原則可對應、控制可稽核」的治理方法：先以高層原則界定處理邊界，再
+以可落地的控制項將原則具體化，並透過遙測與稽核軌跡確保執行可被檢驗。
+  在資料最小化方面，本系統以「支援攻擊鏈重構與風險研判所需」為蒐集上限，避
+免將誘捕系統變成無目的的全面蒐集平台。入口端僅保留必要的互動證據，例如會話時
+間戳、事件摘要、分流路徑與理由碼，以及與一致性相關的狀態差異；對於可能包含敏
+感內容的欄位(例如憑證片段、token、個資識別字串)，在寫入集中式儲存前即套用遮罩
+與去識別規則，以降低資料外洩與二次使用風險。例如，不慎洩漏的電子郵件地址、電
+話號碼、存取權杖 (如 JWT)、API 金鑰或常見格式的明文密碼，皆會被即時替換為如
+<EMAIL>,<TOKEN>等安全型別標記。針對跨會話關聯所需的識別碼，則採用帶有輪替鹽值
+(Rotating salts) 的單向雜湊演算法進行匿名化處理。對於研究分析需求，亦可採分層儲
+存策略：保留「可重現指標所需的最小資料集」         ，將高敏感原始內容限制於更嚴格的存取
+域與最短保留期。
+  在保留期與例外流程方面，本研究主張預設採「短保留期＋可稽核延長」            ：一般互動
+資料於固定期限後自動刪除或匿名化；僅在事件調查、法律需求或明確安全事件處理時，
+才依程序延長保存，並記錄延長之目的、範圍與授權者。此做法可在滿足實務調查需求
+的同時，避免因「不知道何時用得到」而形成無上限保存，降低合規與內控壓力。
+  在存取控制與稽核方面，集中式治理平面採取角色分權與最小權限原則，將查詢、
+匯出、規則修改、以及例外延長等高風險操作分離授權，並保留完整稽核軌跡。特別地，
+因本研究引入 LLM 生成敘事以提升互動擬真，治理面亦要求對模型生成內容保留來源
+標記 (例如 ai_generated_flag) 與決策路徑標記，避免分析端誤將模型敘事視為真實系統
+狀態；同時也便於在內部審查時回答「哪些內容是模型生成、哪些是確定性模擬、哪些
+是策略回退」等關鍵問題，提升透明度與可問責性。
+  在合法性與正當性論證上，本研究採用可讀性高的審查框架，將誘捕系統的目的限
+定為防禦與偵測改善，並以必要性與比例性衡量資料處理的合理範圍。具體而言，系統
+在設計階段即將「目的—資料—控制—輸出」建立對應：每一類資料的蒐集都需能指向
+明確目的(例如攻擊鏈重構、分流策略評估、資源耗竭防護)，並配置相應控制項(遮罩、
+保留期、存取稽核)；若某類資料無法清楚支持目的或風險過高，則不應蒐集或應在入口
+端即截斷。此一方法能使誘捕部署在組織內部審查與外部合規要求下更具可辯護性，並
+降低因治理不清造成的部署阻力。
+
+
+
+                        27
+                                          Communications_of_the_CCISA
+        Regular Paper
+                                            Vol._32__No._2__May_2026
+
+
+
+
+玖、實驗設計與實證評估結果
+      為驗證本架構之實際效能並避免誘捕系統研究常見之「案例敘述充分，可重現比較
+不足」問題，本研究設計了一套符合雙軌評估框架。評估結合了受控的實驗室回放測試
+(In-lab Replay) 與真實公網暴露 (In-the-wild Deployment)，以確保測量指標兼具內部效
+度與外部生態效度。
+      我們設計了三組核心基準配置進行消融實驗與對照比較：
+  •   B1 基準配置 (Baseline)：傳統的腳本化無 LLM 誘捕系統(以標準的 Cowrie 部署
+      為代表)，僅能提供靜態與模板化的指令回應。
+  •   B2 無護欄配置 (Ungated LLM)：單純導入 LLM 作為回應引擎，但移除了狀態同
+      步與策略閘門，代表了直接將 LLM 暴露於互動第一線的風險設計。
+  •   B3 提案配置 (Proposed System)：本研究提出之完整架構，整合了可稽核策略閘
+      門、SVL 狀態驗證與延遲常規化機制。
+ 評估的首要目標為衡量系統是否能有效吸引攻擊者進行深度互動，並獲取豐富的行
+為情資。我們部署了類似 Beekeeper 框架的自動化對抗性壓力測試線束，並結合實地部
+署蒐集的日誌進行量化分析。關鍵的效能指標評估結果彙整於表三。
+
+
+      表三：B1、B2、B3 配置之核心互動效能與穩定性指標對比
+                         B1 (腳本基  B2 (無護欄  B3 (本研究提
+      評估指標
+                              準)    LLM)        案)
+ 平均停留時間 (Dwell Time)       4.2 分鐘  15.6 分鐘  21.5 分鐘
+ 平均互動深度 (指令數/會話)            5.8 次   12.4 次    19.7 次
+指令覆蓋率 (Command Coverage)    38.0%   88.0%     97.0%
+人格崩潰率 (Persona Breakdown
+                          0%(靜態)    12.5%      1.0%
+        Rate)
+  人格一致性分數 (PCS)              N/A     0.785     0.942
+  意圖分類準確率 (ICA)              N/A    82.6%     91.4%
+
+
+  數據分析指出，相較於傳統 B1 基準，導入 LLM 技術的 B3 配置在互動吸引力上取
+得了突破性的進展。B3 的平均停留時間達到了 21.5 分鐘 (較 B1 提升高達 411.9%)，且
+平均互動深度擴展至 19.7 次指令 (提升 239.7%)。此一深度互動為防禦端捕捉攻擊者的
+初期偵察 (T1046)、環境發現 (T1082) 與持久化機制 (T1098) 等進階戰術提供了不可
+或缺的連續性行為日誌。B3 的指令覆蓋率亦高達 97.0%，有效解決了傳統誘捕系統頻繁
+因「無法辨識的指令」而暴露的窘境。
+  然而單純比較 B2 與 B3 則揭示了策略護欄的關鍵價值。B2 雖然也導入了 LLM 並
+將停留時間提升至 15.6 分鐘，但其付出了極為高昂的穩定性代價。B2 的人格崩潰率高
+
+                             28
+                                              Communications_of_the_CCISA
+        Regular Paper
+                                                Vol._32__No._2__May_2026
+
+
+
+
+達 12.5%，這意味著在極高比例的會話中，LLM 會因為產生幻覺、給出與系統狀態矛盾
+的回應，或被提示注入攻擊誘導而偏離了 Linux 終端的角色設定。相較之下，B3 透過
+SVL 的強制狀態對齊與 ERRSIM 策略，成功將人格崩潰率嚴格壓制在 1.0%以內。
+    為進一步量化這項穩定性優勢，我們引入了人格一致性分數 (Persona Consistency
+Score, PCS) 與意圖分類準確率 (Intent Classification Accuracy, ICA)。在對抗性壓力測試
+下，B3 獲得了0.942 ± 0.031的極高 PCS 分數，展現出強韌的上下文維持能力。反觀 B2
+的 PCS 僅0.785 ± 0.092，其較高的標準差反映了無約束 LLM 生成的極端不穩定性。在
+下游的分析應用上，B3 結構化且具備高度內部一致性的遙測日誌，使得基於機器學習
+的攻擊意圖分類 (ICA) 準確率達到了 91.4%，遠勝過 B2 的 82.6%。這證明了 B3 架構
+不僅在前端成功欺瞞了攻擊者，在後端亦大幅提升了威脅情資的萃取品質。
+
+
+拾、評估設計與結果呈現：以可重現模板建立共同基準
+
+    本研究將大型語言模型 (LLM) 定位為受控的文字敘事引擎，並以可稽核策略閘門
+(DET/LRTS/ERRSIM/QUAR) 與狀態驗證迴路共同構成控制面，目標是在提升互動擬真
+度的同時，維持零副作用與可治理性。實證結果顯示，完整設計 (B3) 相較腳本式基準
+(B1) 能顯著提升互動情資密度：平均停留時間由 4.2 分鐘提升至 21.5 分鐘、互動深度
+由 5.8 次提升至 19.7 次、指令覆蓋率由 38.0%提升至 97.0%。這代表系統不僅能延長對
+手投入，更能在連續互動中取得可用的行為線索，讓後續的攻擊鏈重構與關聯分析建立
+在更完整的會話證據上。
+    B2 與 B3 的對照也清楚說明「護欄」的必要性：未加護欄的互動版本 (B2) 雖能提
+高互動量，但人格崩潰率達 12.5%，反映在對抗性 probing 與提示注入壓力下更容易出現
+角色漂移與敘事矛盾；相對地，B3 將人格崩潰率壓至 1.0%，並在品質指標上同步改善，
+PCS 由 0.785 提升至 0.942、ICA 由 82.6% 提升至 91.4%。這些結果支持一個實務結論：
+互動誘捕的價值不只在「讓對方多說幾句」              ，更在於輸出是否能被可靠地整理成可分析、
+可比對、可稽核的情資。
+    本研究仍有三點限制值得保留。第一，極端對手可能以延遲分布、文字風格或回應
+節奏進行行為指紋化；因此擬真度不宜單押生成模型，仍需持續強化 DET 與 ERRSIM
+的多樣性與一致性。第二，虛擬狀態與政策規則的維護存在工程成本；狀態 schema 過簡
+會限制可模擬範圍，過繁則提高維運負擔與出錯風險。第三，實地部署的成效仍受場域
+差異影響(服務型態、曝光時間、背景掃描噪音)，後續仍需多場域對照以提升外部效度。
+   就落地而言，建議把控管重點放在「可被驗證的最低集合」                      ：入口節點最小權限與限
+流/熔斷、deny-by-default egress 與 allow-list 遙測、LLM 服務置於內網且禁止工具呼叫/外
+連、策略閘門輸出路徑標記與理由碼、以及資料遮罩/保留期/例外延長的稽核流程。
+   未來工作可聚焦於三個方向：其一，多區域感測下的跨節點關聯與低頻長週期攻擊
+鏈重構；其二，在嚴格白名單與不可回寫前提下導入受限式檢索以提升敘事一致性；其
+
+                                29
+                                                                 Communications_of_the_CCISA
+            Regular Paper
+                                                                    Vol._32__No._2__May_2026
+
+
+
+
+三，推進「模型可替換」與受控工具中介設計，確保後端能力升級不破壞既有護欄語義
+與稽核一致性。
+
+
+參考文獻
+
+[1] GreyNoise Intelligence, “GreyNoise Intelligence | Real-Time Intelligence For Modern
+    Security Teams,” https://www.greynoise.io/ (2026/3/8).
+[2] A. Javadpour, F. Ja'fari, T. Taleb, M. Shojafar, and C. Benzaïd, “A comprehensive survey
+    on cyber deception techniques to improve honeypot performance,” Computers & Security,
+    Vol. 140, Article 103792, 2024, https://doi.org/10.1016/j.cose.2024.103792.
+[3] A. Vetterl and R. Clayton, “Bitter harvest: Systematically fingerprinting low- and medium-
+    interaction honeypots at internet scale,” in Proc. 12th USENIX Workshop on Offensive
+    Technologies (WOOT 18), Baltimore, MD, USA, Aug. 2018, pp. 1-15,
+    https://www.usenix.org/conference/woot18/presentation/vetterl (2026/3/6).
+[4] N. Provos, “A virtual honeypot framework,” in Proc. 13th USENIX Security Symposium,
+    2004,       pp.      1-14,      https://www.usenix.org/conference/13th-usenix-security-
+    symposium/virtual-honeypot-framework(2026/3/6).
+[5] M.        Oosterhof,       “Cowrie        Documentation,         Release       2.9.12,”
+    https://docs.cowrie.org/_/downloads/en/stable/pdf/(2026/3/6).
+[6] The MITRE Corporation, “MITRE ATT&CK®: Design and Philosophy (March 2020),”
+    https://attack.mitre.org/docs/ATTACK_Design_and_Philosophy_March_2020.pdf
+    (2026/3/6).
+[7] K. Kent and M. Souppaya, “Guide to computer security log management,” NIST Special
+    Publication          800-92,        2006,         https://doi.org/10.6028/NIST.SP.800-92,
+    https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-92.pdf (2026/3/6).
+[8] Australian Cyber Security Centre, “Best practices for event logging and threat detection,”
+    2024,        https://www.cyber.gov.au/sites/default/files/2024-08/best-practices-for-event-
+    logging-and-threat-detection.pdf (2026/3/6).
+[9] National Security Agency and Cybersecurity and Infrastructure Security Agency,
+     “Kubernetes hardening guide,” Cybersecurity Technical Report, v1.2, 2022,
+     https://media.defense.gov/2022/Aug/29/2003066362/-1/-
+     1/0/CTR_KUBERNETES_HARDENING_GUIDANCE_1.2_20220829.PDF (2026/3/6).
+[10] Elastic, “ECS field reference (ECS 9.3.0),” https://www.elastic.co/docs/reference/ecs/ecs-
+     field-reference (2026/3/6).
+[11] Splunk,      “Overview      of   the     splunk      common       information     model,”
+     https://help.splunk.com/en/splunk-enterprise-security-8/common-information-
+
+                                              30
+                                                                 Communications_of_the_CCISA
+            Regular Paper
+                                                                    Vol._32__No._2__May_2026
+
+
+
+
+     model/5.1/introduction/overview-of-the-splunk-common-information-model (2026/3/6).
+[12] CISA, “Logging Made Easy (LME),” https://github.com/cisagov/LME (2026/3/6).
+[13] National Institute of Standards and Technology, “Artificial intelligence risk management
+     framework: Generative artificial intelligence profile,” NIST AI 600-1, July 2024,
+     https://doi.org/10.6028/NIST.AI.600-1, https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-
+     1.pdf (2026/3/6).
+[14] OWASP Foundation, “LLM01: Prompt injection - OWASP Gen AI security project,”
+     https://genai.owasp.org/llmrisk2023-24/llm01-24-prompt-injection/ (2026/3/6).
+[15] Z. Wang, J. You, H. Wang, T. Yuan, S. Lv, Y. Wang, and L. Sun, “HoneyGPT: Breaking
+     the trilemma in terminal honeypots with large language model,” arXiv preprint,
+     arXiv:2406.01882,             2024,          https://doi.org/10.48550/arXiv.2406.01882,
+     https://arxiv.org/abs/2406.01882 (2026/3/6).
+[16] R. A. Bridges, T. R. Mitchell, M. Muñoz, and T. Henriksson, “SoK: Honeypots & LLMs,
+     more than the sum of their parts?,” arXiv preprint, arXiv:2510.25939, 2025,
+     https://doi.org/10.48550/arXiv.2510.25939, https://arxiv.org/abs/2510.25939 (2026/3/6).
+[17] K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz, “Not what you’ve
+     signed up for: Compromising real-world LLM-Integrated applications with indirect
+     prompt         injection,”     arXiv      preprint,        arXiv:2302.12173,       2023,
+     https://doi.org/10.48550/arXiv.2302.12173, https://arxiv.org/abs/2302.12173 (2026/3/6).
+[18] Y. Liu, G. Deng, Y. Li, K. Wang, Z. Wang, X. Wang, T. Zhang, Y. Liu, H. Wang, Y. Zheng,
+     and Y. Liu, “Prompt injection attack against LLM-integrated applications,” arXiv preprint,
+     arXiv:2306.05499,             2023,            https://doi.org/10.48550/arXiv.2306.05499,
+     https://arxiv.org/abs/2306.05499 (2026/3/6).
+[19] L. Huang, W. Yu, W. Ma, W. Zhong, Z. Feng, H. Wang, Q. Chen, W. Peng, X. Feng, B.
+     Qin, and T. Liu, “A Survey on Hallucination in Large Language Models: Principles,
+     Taxonomy, Challenges, and Open Questions,” arXiv preprint, arXiv:2311.05232, 2023,
+     https://doi.org/10.48550/arXiv.2311.05232, https://arxiv.org/abs/2311.05232 (2026/3/6).
+[20] R. Fang, R. Bindu, A. Gupta, and D. Kang, “LLM Agents can Autonomously Exploit One-
+     day        Vulnerabilities,”     arXiv      preprint,       arXiv:2404.08144,     2024,
+     https://doi.org/10.48550/arXiv.2404.08144, https://arxiv.org/abs/2404.08144 (2026/3/6) .
+[21] M. Kahlhofer, S. Achleitner, S. Rass, and R. Mayrhofer, “Honeyquest: Rapidly measuring
+     the enticingness of cyber deception techniques with code-based questionnaires,” in Proc.
+     RAID             2024,          2024,          https://doi.org/10.1145/3678890.3678897,
+     https://arxiv.org/abs/2408.10796 (2026/3/6) .
+
+
+
+
+                                              31
+

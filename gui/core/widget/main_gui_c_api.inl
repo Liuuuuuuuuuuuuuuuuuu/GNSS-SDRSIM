@@ -60,7 +60,7 @@ extern "C" void map_gui_set_control_defaults(const sim_config_t *cfg) {
   g_ctrl.signal_mode = (cfg->signal_mode <= SIG_MODE_MIXED)
                            ? cfg->signal_mode
                            : (cfg->signal_gps ? SIG_MODE_GPS : SIG_MODE_BDS);
-  g_ctrl.fs_mhz = snap_fs_to_mode_grid_hz(cfg->fs, g_ctrl.signal_mode) / 1e6;
+  g_ctrl.fs_mhz = clamp_fs_to_mode_minimum_hz(cfg->fs, g_ctrl.signal_mode) / 1e6;
   g_ctrl.target_cn0 = clamp_double(g_target_cn0, 20.0, 60.0);
   g_ctrl.selected_h_m = cfg->llh[2];
   g_ctrl.max_ch = clamp_int(cfg->max_ch, 1, 16);
@@ -133,7 +133,7 @@ extern "C" void map_gui_get_control_config(sim_config_t *cfg,
   cfg->gain = clamp_double(g_ctrl.gain, 0.1, 20.0);
   cfg->signal_mode = g_ctrl.signal_mode;
   cfg->signal_gps = (g_ctrl.signal_mode == SIG_MODE_GPS);
-  cfg->fs = snap_fs_to_mode_grid_hz(g_ctrl.fs_mhz * 1e6, g_ctrl.signal_mode);
+  cfg->fs = clamp_fs_to_mode_minimum_hz(g_ctrl.fs_mhz * 1e6, g_ctrl.signal_mode);
   cfg->seed = 1;
 
   if (g_ctrl.sat_mode == 0) {

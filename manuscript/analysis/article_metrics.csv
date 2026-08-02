@@ -1,0 +1,89 @@
+id,year,file,pages,characters_no_space,abstract_chars,references,figures,tables,has_english_abstract,has_keywords,has_related_work,has_method,has_experiment,has_conclusion,has_biography,has_threat_model,has_limitations,has_reproducibility,has_baseline,has_environment,has_metrics,abstract_has_number,class
+1,2020,"Archives/Vol 26 , No 1 (2020)/Verifiable Data Streaming via Noncryptographic Approach.pdf",7,9081,0,12,4,0,True,True,True,True,False,True,False,False,True,False,False,False,False,False,empirical_or_system
+2,2020,"Archives/Vol 26 , No 1 (2020)/【論文摘要】108年度執行資訊安全領域相關研究摘要.pdf",9,8892,0,0,0,0,False,False,True,False,True,False,False,True,False,False,False,False,False,False,annual_abstract_collection
+3,2020,"Archives/Vol 26 , No 1 (2020)/基於協同神經網路與彙整機制建構零時差攻擊偵測系統.pdf",17,17310,423,30,6,4,True,True,True,True,True,True,True,False,False,False,False,True,True,False,empirical_or_system
+4,2020,"Archives/Vol 26 , No 1 (2020)/霧運算環境中使用人工智慧網路分析中間人攻擊機制.pdf",11,11327,295,15,5,0,True,True,False,True,True,True,False,False,False,False,False,True,False,False,empirical_or_system
+5,2020,"Archives/Vol 26 , No 2 (2020)/Efficient schemes with diverse of a pair of circulant matrices for AES MixColumns-InvMixcolumns tran.pdf",20,27105,0,20,3,6,True,True,False,True,True,True,False,False,False,False,False,False,True,True,empirical_or_system
+6,2020,"Archives/Vol 26 , No 2 (2020)/LeNet-5卷積神經網路應用於勒索病毒分類.pdf",28,21313,387,28,14,10,True,True,True,True,True,True,True,False,False,False,False,False,True,True,empirical_or_system
+7,2020,"Archives/Vol 26 , No 2 (2020)/具有網路安全性保護之智慧藥盒.pdf",10,9218,326,16,4,1,True,True,True,True,True,True,False,False,False,False,False,False,False,False,empirical_or_system
+8,2020,"Archives/Vol 26 , No 3 (2020)/【論文摘要】一百零九年度賴溪松教授論文獎論文摘要.pdf",3,2375,141,0,0,0,False,True,False,False,True,False,False,False,False,False,False,False,False,True,annual_abstract_collection
+9,2020,"Archives/Vol 26 , No 3 (2020)/基於卷積神經網路的低速阻斷服務攻擊檢測.pdf",12,11100,240,12,8,3,True,True,False,True,True,False,True,False,False,False,False,True,True,False,empirical_or_system
+10,2020,"Archives/Vol 26 , No 3 (2020)/藉由智慧音箱竊取隱私之攻擊演示.pdf",19,14460,262,22,16,0,True,True,False,True,True,False,True,False,False,False,False,False,True,False,empirical_or_system
+11,2020,"Archives/Vol 26 , No 3 (2020)/電子化醫療資訊系統的安全策略與隱私權保障.pdf",31,31157,440,52,15,1,True,True,True,True,False,False,False,False,False,False,False,False,False,False,empirical_or_system
+12,2020,"Archives/Vol 26 , No 4 (2020)/Wifi Device Identification through Neural Network based on Channel State Information.pdf",14,20841,0,28,1,2,True,True,True,True,True,True,False,False,False,False,False,False,True,False,empirical_or_system
+13,2020,"Archives/Vol 26 , No 4 (2020)/【論文摘要】109年度資訊安全全國博碩士論文摘要.pdf",21,22102,0,0,0,0,False,False,True,True,True,True,False,False,False,False,False,False,True,False,annual_abstract_collection
+14,2020,"Archives/Vol 26 , No 4 (2020)/一個有效的深度學習超參數選擇方法應用於入侵偵測系統.pdf",16,19147,306,34,8,2,True,True,True,True,True,True,False,False,False,False,False,True,True,False,empirical_or_system
+15,2020,"Archives/Vol 26 , No 4 (2020)/資訊與工控資通安全風險管理機制評估.pdf",17,16882,352,13,9,4,True,True,True,True,True,True,False,False,False,False,False,False,False,True,empirical_or_system
+16,2021,"Archives/Vol 27, No 1 (2021)/Overview of Cyberattacks Against Radio Access Networks in Long-term Evolution Mobile Networks and De.pdf",18,28089,0,25,7,0,True,True,True,True,False,True,False,False,False,False,False,False,True,False,empirical_or_system
+17,2021,"Archives/Vol 27, No 1 (2021)/【論文摘要】109年度執行資訊安全領域相關研究摘要.pdf",11,11538,0,0,0,0,False,False,True,False,False,False,False,False,False,False,False,False,False,False,annual_abstract_collection
+18,2021,"Archives/Vol 27, No 1 (2021)/全系統廣告阻擋軟體的隱憂與挑戰.pdf",22,25479,434,38,6,4,True,True,True,True,True,True,False,False,False,False,False,False,True,True,empirical_or_system
+19,2021,"Archives/Vol 27, No 1 (2021)/設計與實作基於多重封包樣態比對之加密貨幣挖礦行為偵測.pdf",11,13576,377,22,0,2,True,True,True,True,True,True,False,False,False,False,False,True,False,False,empirical_or_system
+20,2021,"Archives/Vol 27, No 2 (2021)/以區塊鏈技術建立具有履約保證機制的遞延性商品（服務）平台：以補教業為例.pdf",22,17580,321,20,13,3,True,True,True,True,False,True,False,False,False,False,False,False,False,False,survey_or_review
+21,2021,"Archives/Vol 27, No 2 (2021)/以屬性加密為基礎的輕量化雙向認證.pdf",25,21029,486,13,22,4,True,True,True,True,True,True,True,False,False,False,False,True,False,True,empirical_or_system
+22,2021,"Archives/Vol 27, No 2 (2021)/智慧合約於分散式金融應用之漏洞攻擊解析與解決方案.pdf",18,14070,330,18,13,0,True,True,True,False,True,True,False,False,False,False,False,False,True,True,empirical_or_system
+23,2021,"Archives/Vol 27, No 3 (2021)/具隱私強化之分散式資料加密交易平台.pdf",17,16606,378,25,8,3,True,True,True,True,True,True,False,False,False,False,False,False,False,False,empirical_or_system
+24,2021,"Archives/Vol 27, No 3 (2021)/政府資料中心現況發展與挑戰.pdf",13,11431,297,14,8,0,True,True,False,False,False,True,False,False,False,False,False,False,True,True,other
+25,2021,"Archives/Vol 27, No 3 (2021)/智慧電網之資訊安全標準的研究分析.pdf",20,18630,426,25,9,1,True,True,True,False,False,True,False,False,False,False,False,False,False,True,survey_or_review
+26,2021,"Archives/Vol 27, No 4 (2021)/4G LTE企業專網中惡意基地台攻擊偵測與通知.pdf",21,19249,669,33,12,3,True,True,True,True,True,True,False,False,False,False,False,True,True,True,empirical_or_system
+27,2021,"Archives/Vol 27, No 4 (2021)/【論文摘要】110年度資訊安全全國博碩士論文摘要.pdf",9,9490,0,0,0,0,False,False,True,False,True,False,False,False,False,False,False,False,True,False,annual_abstract_collection
+28,2021,"Archives/Vol 27, No 4 (2021)/一個安全的行動通訊區塊鏈SIM架構.pdf",14,11427,245,20,6,1,True,True,True,True,False,True,False,False,False,False,False,False,False,False,empirical_or_system
+29,2021,"Archives/Vol 27, No 4 (2021)/基於深度學習之無線電硬體特徵識別邊緣運算架構.pdf",13,9044,395,9,11,1,True,True,True,True,True,True,False,False,False,False,False,False,True,False,empirical_or_system
+30,2022,"Archives/Vol 28, No 1 (2022)/2682-3656-1-SM.pdf",10,10570,495,12,2,2,True,True,True,True,True,True,False,False,False,False,False,False,False,True,empirical_or_system
+31,2022,"Archives/Vol 28, No 1 (2022)/2683-3658-1-SM.pdf",12,13486,390,19,3,0,True,True,True,False,True,True,False,False,False,False,False,False,False,False,empirical_or_system
+32,2022,"Archives/Vol 28, No 1 (2022)/2684-3660-1-SM.pdf",8,9947,433,15,0,0,True,True,True,True,True,True,False,False,False,False,False,False,False,True,empirical_or_system
+33,2022,"Archives/Vol 28, No 2 (2022)/2711-3705-1-PB.pdf",24,20223,488,20,9,6,True,True,True,True,True,True,False,False,True,False,False,False,True,True,empirical_or_system
+34,2022,"Archives/Vol 28, No 2 (2022)/2712-3697-1-SM.pdf",28,34528,150,79,7,3,True,True,True,True,True,True,True,False,False,False,False,False,False,False,empirical_or_system
+35,2022,"Archives/Vol 28, No 3 (2022)/2746-3738-1-SM.pdf",14,13319,231,22,9,5,True,True,False,True,True,True,True,False,False,False,False,False,True,True,empirical_or_system
+36,2022,"Archives/Vol 28, No 3 (2022)/2747-3740-1-SM.pdf",16,17295,512,22,8,0,True,True,True,False,True,True,False,False,False,False,False,False,False,True,empirical_or_system
+37,2022,"Archives/Vol 28, No 3 (2022)/2748-3742-1-SM.pdf",15,15072,296,22,6,2,True,True,False,True,True,True,True,False,False,False,False,False,False,False,empirical_or_system
+38,2022,"Archives/Vol 28, No 4 (2022)/2806-3807-1-SM.pdf",15,15340,305,27,5,1,True,True,True,True,False,True,True,False,False,False,False,False,False,True,survey_or_review
+39,2022,"Archives/Vol 28, No 4 (2022)/2807-3809-1-SM.pdf",20,15356,411,15,21,5,True,True,True,True,True,True,False,False,False,False,True,False,True,True,empirical_or_system
+40,2022,"Archives/Vol 28, No 4 (2022)/2808-3811-1-SM.pdf",22,18922,362,28,12,4,True,True,True,True,True,True,True,False,True,False,False,True,True,True,empirical_or_system
+41,2023,"Archives/Vol 29, No 1 (2023)/2856-3867-1-SM.pdf",15,17764,501,35,6,1,True,True,True,True,True,True,True,False,False,False,False,False,False,True,empirical_or_system
+42,2023,"Archives/Vol 29, No 1 (2023)/2857-3869-1-SM.pdf",19,17526,435,22,10,1,True,True,True,True,True,True,False,False,False,False,False,False,False,False,empirical_or_system
+43,2023,"Archives/Vol 29, No 1 (2023)/2858-3871-1-SM.pdf",18,16176,463,10,10,8,True,True,True,True,True,True,False,False,False,False,False,False,True,True,other
+44,2023,"Archives/Vol 29, No 2 (2023)/2921-3915-1-SM.pdf",17,7686,141,9,21,0,True,True,True,True,True,True,False,False,False,False,False,False,False,False,empirical_or_system
+45,2023,"Archives/Vol 29, No 2 (2023)/2922-3917-1-SM.pdf",30,22311,269,29,32,6,True,True,True,True,True,True,True,False,False,False,False,False,False,True,empirical_or_system
+46,2023,"Archives/Vol 29, No 3 (2023)/2946-3971-1-SM.pdf",17,31504,0,16,2,0,True,True,True,True,False,True,False,False,True,False,False,False,True,True,empirical_or_system
+47,2023,"Archives/Vol 29, No 3 (2023)/2947-3973-1-SM.pdf",15,14696,637,12,14,5,True,True,False,True,True,True,False,False,True,False,False,False,True,True,empirical_or_system
+48,2023,"Archives/Vol 29, No 4 (2023)/2989-4022-1-SM.pdf",18,16151,437,27,14,4,True,True,True,True,True,True,False,False,False,False,False,True,False,False,empirical_or_system
+49,2023,"Archives/Vol 29, No 4 (2023)/2990-4024-1-SM.pdf",20,19835,477,14,12,5,True,True,True,True,True,True,False,False,False,False,False,True,True,True,empirical_or_system
+50,2023,"Archives/Vol 29, No 4 (2023)/2991-4026-1-SM.pdf",17,14104,242,13,13,8,True,True,True,True,True,True,False,False,True,False,False,False,True,False,empirical_or_system
+51,2024,"Archives/Vol 30, No 1 (2024)/3024-4063-1-SM.pdf",15,19086,697,15,5,1,True,True,False,True,True,True,True,False,False,False,False,True,True,True,empirical_or_system
+52,2024,"Archives/Vol 30, No 1 (2024)/3025-4065-1-SM.pdf",23,21185,615,26,19,3,True,True,True,True,True,True,False,False,False,False,False,False,True,True,empirical_or_system
+53,2024,"Archives/Vol 30, No 1 (2024)/3026-4067-1-SM.pdf",28,22650,716,22,17,11,True,True,True,True,True,True,True,True,True,False,False,False,True,True,empirical_or_system
+54,2024,"Archives/Vol 30, No 2 (2024)/3047-4095-1-SM.pdf",19,27358,0,22,3,7,True,True,False,True,True,True,False,False,False,False,False,False,False,True,empirical_or_system
+55,2024,"Archives/Vol 30, No 2 (2024)/3048-4097-1-SM.pdf",25,24157,628,37,13,3,True,True,True,False,True,True,False,False,False,False,False,False,False,False,empirical_or_system
+56,2024,"Archives/Vol 30, No 2 (2024)/3049-4099-1-SM.pdf",19,15434,404,11,16,4,True,True,True,True,True,True,True,False,False,False,False,True,False,True,empirical_or_system
+57,2024,"Archives/Vol 30, No 3 (2024)/3084-4140-1-SM.pdf",19,18553,412,18,10,6,True,True,False,False,True,True,True,False,False,False,False,False,False,True,empirical_or_system
+58,2024,"Archives/Vol 30, No 3 (2024)/3085-4142-1-SM.pdf",21,17940,478,25,16,2,True,True,True,True,True,True,False,False,False,False,False,True,False,True,empirical_or_system
+59,2024,"Archives/Vol 30, No 4 (2024)/3134-4197-1-SM.pdf",13,11899,373,13,5,1,True,True,True,True,True,True,True,False,False,False,False,False,False,False,empirical_or_system
+60,2024,"Archives/Vol 30, No 4 (2024)/3135-4199-1-SM.pdf",13,11204,453,5,4,2,True,True,False,True,True,True,False,True,False,False,False,False,True,True,empirical_or_system
+61,2024,"Archives/Vol 30, No 4 (2024)/3136-4201-1-SM.pdf",9,7892,258,15,4,3,True,True,True,True,True,True,False,False,False,False,False,False,False,False,empirical_or_system
+62,2024,"Archives/Vol 30, No 4 (2024)/3137-4203-1-SM.pdf",9,9335,295,11,1,0,True,True,True,True,True,True,True,False,False,False,False,False,True,False,empirical_or_system
+63,2024,"Archives/Vol 30, No 4 (2024)/3138-4205-1-SM.pdf",8,8406,384,13,2,0,True,True,True,True,True,True,False,False,False,False,False,False,False,True,empirical_or_system
+64,2025,"Archives/Vol 31, No 1 (2025)/3163-4231-1-SM.pdf",28,45453,0,23,3,6,True,True,True,True,True,True,False,False,True,False,False,False,True,False,empirical_or_system
+65,2025,"Archives/Vol 31, No 1 (2025)/3164-4233-1-SM.pdf",16,18513,335,26,3,0,True,True,True,False,True,True,True,False,False,False,False,False,False,True,empirical_or_system
+66,2025,"Archives/Vol 31, No 1 (2025)/3165-4235-1-SM.pdf",11,12372,529,12,0,2,True,True,False,False,True,True,False,False,False,False,False,True,False,True,empirical_or_system
+67,2025,"Archives/Vol 31, No 1 (2025)/3166-4237-1-SM.pdf",20,16496,437,10,18,0,True,True,False,False,True,True,True,False,False,False,False,False,True,True,empirical_or_system
+68,2025,"Archives/Vol 31, No 2 (2025)/3193-4265-1-SM.pdf",16,21198,712,21,1,1,True,True,False,True,True,True,False,False,False,False,False,False,True,False,empirical_or_system
+69,2025,"Archives/Vol 31, No 2 (2025)/3194-4267-1-SM.pdf",15,17665,403,20,5,6,True,True,True,True,True,True,False,False,False,False,False,False,False,True,empirical_or_system
+70,2025,"Archives/Vol 31, No 2 (2025)/3195-4269-1-SM.pdf",14,13961,392,14,1,2,True,True,True,True,True,True,False,False,False,False,True,False,True,True,empirical_or_system
+71,2025,"Archives/Vol 31, No 2 (2025)/3196-4271-1-SM.pdf",14,13449,424,11,8,7,True,True,True,True,True,True,False,False,False,False,False,False,True,True,empirical_or_system
+72,2025,"Archives/Vol 31, No 3 (2025)/3209-4286-1-SM.pdf",19,17279,297,21,13,5,True,True,True,True,True,True,False,False,False,False,False,False,True,True,empirical_or_system
+73,2025,"Archives/Vol 31, No 3 (2025)/3210-4288-1-SM.pdf",20,33726,0,38,9,5,True,True,True,True,True,True,False,True,True,True,True,True,True,True,empirical_or_system
+74,2025,"Archives/Vol 31, No 3 (2025)/3211-4290-1-SM.pdf",19,18142,692,14,9,5,True,True,True,True,True,True,False,False,False,False,False,True,True,True,empirical_or_system
+75,2025,"Archives/Vol 31, No 3 (2025)/3212-4292-1-SM.pdf",15,12566,522,13,12,4,True,True,False,True,True,True,False,False,False,False,False,False,True,True,empirical_or_system
+76,2025,"Archives/Vol 31, No 4 (2025)/3249-4330-1-SM.pdf",22,22608,275,19,8,0,True,True,True,True,True,True,False,True,False,True,True,False,True,False,empirical_or_system
+77,2025,"Archives/Vol 31, No 4 (2025)/3250-4332-1-SM.pdf",11,12988,471,12,0,2,True,True,True,True,True,True,True,False,False,False,True,True,False,True,empirical_or_system
+78,2025,"Archives/Vol 31, No 4 (2025)/3251-4334-1-SM.pdf",13,13133,409,23,2,0,True,True,True,True,True,True,False,False,False,False,False,False,True,False,empirical_or_system
+79,2025,"Archives/Vol 31, No 4 (2025)/3252-4336-1-SM.pdf",21,23474,580,32,6,6,True,True,True,True,True,True,False,False,True,False,True,False,True,True,empirical_or_system
+80,2026,"Archives/Vol 32, No 1 (2026)/【論文摘要】114年度執行資訊安全領域相關研究摘要.pdf",9,10726,0,0,0,0,False,False,True,True,True,False,False,False,False,False,False,False,True,False,annual_abstract_collection
+81,2026,"Archives/Vol 32, No 1 (2026)/具授權閘控之可逆重建機制的隱私保護監控影像人臉軌跡檢索.pdf",22,22608,275,19,8,0,True,True,True,True,True,True,False,True,False,True,True,False,True,False,empirical_or_system
+82,2026,"Archives/Vol 32, No 1 (2026)/利用代理人機制之大語言模型進行滲透測試與修復防禦之研究.pdf",25,17834,338,8,16,4,True,True,True,True,True,True,False,False,False,True,False,True,True,False,empirical_or_system
+83,2026,"Archives/Vol 32, No 1 (2026)/基於人格導向理論之社交工程攻擊談判系統設計.pdf",26,29047,528,37,3,3,True,True,True,True,True,True,True,False,True,False,False,False,False,False,empirical_or_system
+84,2026,"Archives/Vol 32, No 1 (2026)/基於語音文字分析與加密關鍵字比對之電話詐騙風險評估系統.pdf",15,12888,184,6,10,2,True,True,True,True,True,True,True,False,True,False,False,False,True,True,empirical_or_system
+85,2026,"Archives/Vol 32, No 2 (2026)/JavaScript篩選與聚合策略對惡意網頁偵測效能之影響.pdf",15,17073,438,15,1,7,True,True,True,True,True,True,True,False,False,True,False,True,True,True,empirical_or_system
+86,2026,"Archives/Vol 32, No 2 (2026)/可稽核策略護欄下的LLM互動誘捕系統：雲端原生部署與可重現評估框架.pdf",16,20569,578,21,3,3,True,True,True,True,True,True,False,True,False,True,True,False,True,True,empirical_or_system
+87,2026,"Archives/Vol 32, No 2 (2026)/基於大型語言模型與分層式架構之可解釋性網路異常偵測系統.pdf",15,14163,385,8,5,2,True,True,True,True,True,True,False,False,True,False,False,True,True,True,empirical_or_system
+88,2026,"Archives/Vol 32, No 2 (2026)/後量子無線安全協定之多演算法遷移研究：PQC-WPA3之實作與分析.pdf",14,14795,546,15,6,1,True,True,True,True,True,True,False,False,False,False,True,True,True,True,empirical_or_system

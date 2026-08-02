@@ -30,6 +30,7 @@ typedef struct {
     double   target_cn0;
     unsigned seed;
     bool     byte_output;
+    bool     record_iq;    /* record one START-to-STOP IQ session to a .bin file */
     double   fs;           /* sample rate (Hz) */
     bool     meo_only;
     int      single_prn;

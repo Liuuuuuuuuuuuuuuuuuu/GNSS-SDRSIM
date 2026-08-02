@@ -42,10 +42,9 @@ static inline int ctrl_ch_limit(const GuiControlState *ctrl) {
     return (n > 0) ? n : 16;
 }
 
-static inline double snap_fs_to_mode_grid_hz(double /*fs_hz*/, uint8_t signal_mode) {
-    if (signal_mode == SIG_MODE_GPS) return 2.6e6;
-    if (signal_mode == SIG_MODE_MIXED) return 20.8e6;
-    return 5.2e6;
+static inline double clamp_fs_to_mode_minimum_hz(double fs_hz, uint8_t signal_mode) {
+    const double min_fs = mode_min_fs_hz(signal_mode);
+    return (fs_hz < min_fs) ? min_fs : fs_hz;
 }
 
 static inline bool spoof_like_selection(int interference_selection) {
@@ -210,7 +209,7 @@ bool control_logic_handle_click(int x, int y, int win_width, int win_height, Gui
             return true;
         }
         if (rect_hit(lo.fs_slider, x, y)) {
-            ctrl->fs_mhz = snap_fs_to_mode_grid_hz(0, ctrl->signal_mode) / 1e6;
+            ctrl->fs_mhz = clamp_fs_to_mode_minimum_hz(0, ctrl->signal_mode) / 1e6;
             return true;
         }
 
@@ -292,7 +291,7 @@ bool control_logic_handle_click(int x, int y, int win_width, int win_height, Gui
         return true;
     } 
     if (rect_hit(lo.fs_slider, x, y)) {
-        ctrl->fs_mhz = snap_fs_to_mode_grid_hz(0, ctrl->signal_mode) / 1e6;
+        ctrl->fs_mhz = clamp_fs_to_mode_minimum_hz(0, ctrl->signal_mode) / 1e6;
         return true;
     } 
 

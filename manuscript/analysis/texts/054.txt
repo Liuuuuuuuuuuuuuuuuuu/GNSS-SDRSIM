@@ -1,0 +1,1142 @@
+                                                                 Communications_of_the_CCISA
+            Regular Paper
+                                                                   Vol.30__No._2__May._2024
+
+
+
+
+   The fastest matrices multiplication using involutory matrix in
+        AES MixColumns-InvMixcolumns transformation
+                San Yuan Wang1, Fu Jung Kan2, Yan Haw Chen3*, Shui Hsiang Su4,
+                                   Ling Ling Dai5, Kes Shan Lin6
+     1,3,5,6
+             Dept. of Information Engineering, I-Shou University, Kaohsiung, Taiwan 84008.
+        2,4
+            Dept. of Electronic Engineering, I-Shou University, Kaohsiung, Taiwan 84008.
+   1
+     sywang@isu.edu.tw, 2kanfujung@gmail.com, 3yanchen@isu.edu.tw, 4shsu@isu.edu.tw
+                 5
+                   isu1113081a@cloud.isu.edu.tw, 6isu11103093a@cloud.isu.edu.tw
+
+Abstract
+   The traditional computer will be difference attacks by future quantum computer. Now, AES
+seems a resistant primitive in the post quantum world, with a bigger security margin against
+quantum computer attacks. In this paper, the key idea here is to propose a method with a
+variations 2k2k=nn involutory matrix for enhancing diffusion data in AES MixColumns-
+InvMixColumns step that the Branch Number of the confusion capability is increased n+1
+where k  1 integer number, but the matrix multiplication is required a lot of the finite field
+multiplications. A 16×16 involutory matrix for matrix multiplication needs 256 multiplications
+and 240 additions for using encryption and decryption in AES MixColumns transformation. By
+utilizing both properties, the addition of the same elements over GF(2m) results in zero
+properties, and dividing the involutory matrix into four sets of submatrices circulant matrix
+properties; the matrix multiplication can be simplified by Scheme 3 (16×16 matrix) that matrix
+multiplications can use 81 multiplications and 260 additions with good branch number 17.
+Using Scheme 3 and the proposed method of the multiplication running on Intel CPU, to
+compare traditional matrix multiplication, the computational cost of matrix multiplication can
+be reduced by ~67%. Finally, using Scheme 1, Scheme 2, and Scheme 3 into AES Cipher and
+InvCipher procedure that the methods can increase encryption and decryption speed for data
+transmission.
+
+Keywords: AES, circulant matrix, involutory matrix, quantum computer
+
+
+
+
+                                              1
+                                                                        Communications_of_the_CCISA
+             Regular Paper
+                                                                          Vol.30__No._2__May._2024
+
+
+
+
+1. Introduction
+
+   The Advanced Encryption Standard (AES) algorithm [1] was chosen as the encryption
+standard in 1999, replacing the original Data Encryption Standard (DES) from among 15
+candidates. It has since been widely adopted globally due to its quickly computational and robust
+security features, establishing itself as the new standard in symmetric cryptography. In September 2000,
+Rijndael was officially designated as FIPS PUB 197 [2], with a complete round including four steps:
+SubBytes, ShiftRows, MixColumns, and AddRoundKey. Using larger matrices for AES
+computation is proposed in reference [3] which the matrix utilizes a 16×16 involutoy matrix for
+data diffusion. However, increasing data diffusion also reduces the speed of matrix multiplication
+operations. When performing matrix operations, this matrix allows for rapid calculation,
+providing comparable performance for both encryption and decryption. This method replaces
+the original 44 cyclic matrices in MixColumns steps of the AES. Reference [4] enhances
+encryption strength using 44 involutory matrix and 88 involutory matrices. There are
+research directions suggested by searching methods for finding MDS matrices in [5-6]. There
+are many block ciphers use Maximum Distance Separable (MDS) codes as diffusion layers [7-
+9]. The well-known ciphers the Khazad [10] and ARIA [11] are using involutory matrix. The
+diversity circulant matrices are used in the modern cryptographic method in AES [12]. As
+descried in this paper, may be designed as a circuit in VLSI, see [13-16], which can be used to
+decrease logic gates. In [17] presents a quantum circuit to implement the S-box of AES. The matrix
+multiplication needs a finite filed multiplication for speeding operation [18-19]. The method
+also can provide the security of the data transfer to the health monitoring system on ARM-based
+microcontrollers [20]. We propose using involutory matrix for encoding and decoding for AES
+MixColumns steps that is not required the inverse polynomial A(x), denoted as A-1(x) [21-22].
+The method using the 1616 involutory matrix would be more difficult for attackers to locate
+and thus less prone to attacks in general. The matrix product operation can be reduction like as
+circulant matrix method. The remaining portion of this paper is organized as follows: Section
+2 introduces enhanced security in AES MixColumns step. Section 3 discusses the multiplication
+in finite field concepts necessary for further developments, and also proposes methods to reduce
+the number of multiplications in different nn involutory matrix products for the AES
+encryption-decryption which these methods are called Scheme 1, Scheme 2, and Scheme 3,
+respectively. Section 4 presents a performance analysis of AES Cipher-InvCipher on Intel CPU.
+Section 5 concludes the paper.
+
+
+
+
+                                                   2
+                                                                                    Communications_of_the_CCISA
+            Regular Paper
+                                                                                      Vol.30__No._2__May._2024
+
+
+
+
+2. Enhanced security in AES MixColumns transformation
+
+    This paper mainly is not focused on fix matrix element in AES MixColumns transformation.
+We aim to enhance security of AES algorithm with different matrix size for MixColumns steps
+that can be for increasing security. Since, the determining the key would require an exhaustive
+search and must to know what kind of matrix element in Table A as shown in Figure 1 for
+encrypting and decrypting. In other words, the key cannot be known from the plaintext and the
+ciphertext because there are not using AES standard MixColumns (02x, 03x, 01x, 01x) and
+InvMixColumns (0Ex, 0Bx, 0Dx, 09x) transformation. Furthermore, it might be sent different
+the involutory matrix elements by elliptic curve cryptography of the ECDH algorithm or RSA
+algorithm to receiver. In Table A, the value of elements from first row involutory MDS matrix
+(Hadamard matrix) is Hexadecimal.
+                 Table A     n×n             Matrix elements
+                             4×4          Had(01x,02x,04x,06x)
+                             8×8   Had(01x,03x,04x,05x,06x,08x,0bx,07x)
+                                   Had(01x,03x,04x,05x,06x,07x,08x,09x,
+                                                                                              Ciphertext
+                             16×16
+                                     0ax,0bx,0cx,0dx,0ex,10x,02x,1ex)
+                                                                           Key Expansion
+                                                                                             AddRoundKey
+
+
+
+
+            AddRoundKey        SubBytes              MixColumns            AddRoundKey
+
+                                                                                               SubBytes
+              Plaintext
+
+
+                   Table A    n×n             Matrix elements
+                              4×4          Had(01x,02x,04x,06x)
+                              8×8   Had(01x,03x,04x,05x,06x,08x,0bx,07x)
+                                                                                              Plaintext
+                                    Had(01x,03x,04x,05x,06x,07x,08x,09x,
+                              16×16
+                                      0ax,0bx,0cx,0dx,0ex,10x,02x,1ex)
+            Key Expansion                                                  Key Expansion
+                                                                                            AddRoundKey
+
+
+
+
+            AddRoundKey       InvSubBytes           InvMixColumns          AddRoundKey
+
+                                                                                             InvSubBytes
+             Ciphertext
+
+
+
+          Figure 1: The n×n involutory matrix elements for AES-like cipher-invcipher
+
+
+
+3. Fast matrix multiplication in AES MixColumns transformation
+
+  The method for computing of involutory matrix is described herein that is based on the 2-
+point cyclic convolution matrix. This section consists of three subsections, in the first
+subsection describes different method of the multiplication over finite field for matrix
+multiplication that can be also applied to matrix operation. Besides, uses two point cyclic matrix
+
+                                                              3
+                                                                                          Communications_of_the_CCISA
+                 Regular Paper
+                                                                                            Vol.30__No._2__May._2024
+
+
+
+
+the properties for reducing multiplication of the matrix product, Scheme 1, Scheme 2 and
+Scheme 3 are 4×4, 8×8, and 16×16 matrices for reducing multiplications, respectively.
+
+
+3.1 Multiplication over GF(2m)
+
+
+  Let a( x)  i 0 ai xi and b( x)  i 0 bi xi be the polynomials over GF(2m), where ai, bi
+                         m1                           m1
+
+
+∈ {0, 1}. The finite field addition is defined as:
+
+                                                c( x)  a( x)  b( x),                                            (1)
+
+The symbol of “+” is XOR operation. The finite field multiplication is defined as:
+
+                                           c( x)  a( x)  b( x) mod f ( x),                                      (2)
+
+where the modulo f(x) is irreducible polynomial f ( x)  x8  x 4  x3  x  1 in the AES
+algorithm. In (2), the a(x) polynomial can be form as follows:
+
+
+                     a( x)   (a7 x 2  a6 x  a5 ) x 3  (a4 x 2  a3 x  a2 )  x 2  (a1 x  a0 )             (3)
+
+The polynomial b(x) is represented as B. In (3) submitted (2) as following formula,
+
+
+      c( x)   (a7 Bx 2  a6 Bx  a5 B ) x 3 mod f ( x)  (a4 Bx 2  a3 Bx  a2 B )  x 2 mod f ( x )            (4)
+                  ( a1 Bx  a0 B)
+
+
+                 Table 1: Lookup table LTB(𝑎𝑖 , 𝑎𝑗 , 𝑎𝑘 ) for multiplication over GF(28)
+      LTB
+                        (ai Bx  a j Bx  ak B) mod f ( x)
+                               2
+                                                                          Using logical operation by python
+  [ai , a j , ak ]
+  LTB[0,0,0]                           0                                                    0
+  LTB[0,0,1]                           B                                                    B
+  LTB[0,1,0]              LTB[0,0,1] x mod f(x)                  (LTB[0,0,1] <<1)&0XFF ^ FT[B>>7]&0X01
+  LTB[1,0,0]              LTB[0,1,0] x mod f(x)            (LTB[0,1,0] <<1)&0XFF ^ FT[LTB[0,1,0]>>7]&0X01
+  LTB[0,1,1]            LTB[0,1,0] + LTB[0,0,1]                               LTB([,1,0] ^ LTB[0,0,1]
+  LTB[1,0,1]            LTB[1,0,0] + LTB[0,0,1]                              LTB[1,0,0] ^ LTB[0,0,1]
+  LTB[1,1,0]            LTB[1,0,0] + LTB[0,1,0]                              LTB[1,0,0] ^ LTB[0,1,0]
+  LTB[1,1,1]            LTB[1,1,0] + LTB[0,0,1]                              LTB[1,1,0] ^ LTB[0,0,1]
+
+
+                                                                4
+                                                                            Communications_of_the_CCISA
+           Regular Paper
+                                                                              Vol.30__No._2__May._2024
+
+
+
+
+In Table 1, LTB(0,0,1)=B, LTB(0,0,1)x mod f(x) is expression Bx mod f ( x) that can be
+represented as (𝐵<<1)&0𝑥FF^FT((𝐵 >> 7)&0𝑥01). (e.g., FT(0)=0, FT(1)=𝑥 4 + 𝑥 3 + 𝑥 +
+1, binary 11011, Hex 0x1b). The modulo operation to make a table is as shown in Table 2. The
+method is rewritten in python programming as below:
+
+                 Table 2: Lookup table FT(𝑎𝑖 , 𝑎𝑗 , 𝑎𝑘 ) for modulo operation
+                                FT[𝑎𝑖 , 𝑎𝑗 , 𝑎𝑘 ]
+ FT[0,0,0]= FT[0]=0             FT[0,1,1]= FT[3]=0x2d                      FT[1,1,0]= FT[6]=0x5a
+ FT[0,0,1]= FT[1]=0x1b          FT[1,0,0]= FT[4]=0x6c                      FT[1,1,1]= FT[7]=0x41
+ FT[0,1,0]= FT[2]=0x36          FT[1,0,1]= FT[5]=0x77
+
+
+ The multiplication over GF(2m) by python program
+ Def GFM(a,b):
+     LTB=[0]*8
+     LTB[0]=0; LTB[1]=b; LTB[2]=((b<<1)&0xFF)^FT[b>>7]; LTB[3]=LTB[2]^LTB[1]
+     LTB[4]=(LTB[2]<<1)&0XFF^FT[LTB[2]>>7]; LTB[5]=LTB[4]^LTB[1];
+     LTB[6]=LTB[4]^LTB[2]
+     LTB[7]=LTB[6]^LTB[1]
+     C=LTB[(a>>5)]
+     C=((C<<3)&0XFF)^FT[C>>5]^LTB[(a>>2)&0X7]
+     C=((C<<2)&0XFF)^FT[C>>6]^LTB[a&0X3]
+     return C
+
+
+3.2 Reducing the multiplications in 44 involutory matrix for matrix multiplication
+
+  In AES MixColumns transformation that need four times matrix multiplication by 44 matrix.
+The product of the involutory matrix A and matrix B, is presented form as:
+
+                            d 0   a0   a1    a2      a3  b0 
+                           d  a        a0    a3      a2   b1 
+                            1   1                                  .                            (5)
+                            d 2   a2   a3    a0      a1  b2 
+                                                           
+                            d3   a3    a2    a1      a0  b3 
+
+
+
+
+                                                    5
+                                                                                Communications_of_the_CCISA
+            Regular Paper
+                                                                                  Vol.30__No._2__May._2024
+
+
+
+
+                             d0        a0              a1    a2    a3            b0 
+                                      a                                          b 
+                               d
+                  Where D   1  , A   1
+                                                          a0    a3    a2 
+                                                                           , and B =   .
+                                                                                        1
+                            d          a2              a3    a0    a1             b2 
+                             2                                                    
+                             d3      a3              a2    a1    a0            b3 
+
+The matrix A can be represented as Had (a0 , a1 , a2 , a3 ) . In (5), the matrix D is the product of
+the matrix A and the matrix B that is needed 16 multiplications and 12 additions (16M, 12A)
+listed as follows:
+
+                                    (16M, 12A)
+                                    d0  a0b0  a1b1  a2b2  a3b3
+                                    d1  a1b0  a0b1  a3b2  a2b3
+                                    d 2  a2b0  a3b1  a0b2  a1b3
+                                    d3  a3b0  a2b1  a1b2  a0b3
+
+
+Using the 22 cyclic matrix property for matrices multiplication is given by:
+
+
+                   y0     a0   a1  b0   a0  b0  b1    a0  a1  b1 
+                  y     a                                                    .
+                                  a0   b1   a0  b0  b1    a0  a1  b0 
+                                                                                                        (6)
+                   1      1
+
+
+Therefore, in (6) only requires 3 multiplications and 4 additions, namely, (3M, 4A) as shown
+in Table 1.
+
+                        Table 3: The 22 cyclic matrix with (3M, 4A).
+                                  t0  (b0  b1 )a0            t1  a0  a1
+                                  d0  t0  t1b1               d1  t0  t1b0
+
+
+In Table 3, two entries a0 and a1 are fix data, the item s1  a0  a1 can be precomputed in
+the program. Thus, the 22 cyclic matrix method only uses 3 multiplications and 3 additions.
+The python program is as shown below.
+
+
+                     The 22 involutory matrix (3M, 4A)
+                     def FGH2(a0,a1,b0,b1):
+                         t0=GFM((b0^b1),a0)
+                         t1=a0^a1
+                         d0=t0^GFM(t1,b1)
+                                                      6
+                                                                                  Communications_of_the_CCISA
+             Regular Paper
+                                                                                    Vol.30__No._2__May._2024
+
+
+
+
+                              d1=t0^GFM(t1,b0)
+                              return [d0,d1]
+
+Theorem 1 Let A be any nn involutory matrix, where n  2k , then the matrix A can be
+                                                             n n
+partitioned into four cyclic matrices, in which entries are (  ) submatrix where k is
+                                                              2 2
+greater than 1.
+Using (4), by Theorem 1, the 44 involutory matrix can be partitioned into four as,
+
+                                  d 0   a0     a1    a2    a3  b0 
+                                 d  a          a0    a3    a2   b1 
+                                  1   1                                  .                                    (7)
+                                  d 2   a2     a3    a0    a1  b2 
+                                                                 
+                                  d3   a3      a2    a1    a0  b3 
+
+
+               d          d          a        a1         a        a3         b              b 
+where     D0   0  , D1   2  , A0   0           , A1   2           , B0   0  , and B1   2  .
+                d1         d3         a1      a0          a3      a2          b1            b3 
+
+In (7), it can be used to reduce the multiplications in term of Equation (6) form as follows:
+
+                     D0   A0  B0  B1    A0  A1  B1   F 2  G 2 
+                     D    A B  B  A  A B    F 2  H 2 ,                                                (8)
+                     1  0  0        1     0 1 0                   
+
+where the symbol of  is represented the matrix addition,
+
+                       a      a1  b0 b2                             a0  a2      a1  a3  b2 
+F 2  A0 ( B0  B1 )   0                   , G 2  ( A0  A1 ) B1  
+                                                                                      a0  a2  b3 
+                                                                                                          , and
+                        a1    a0   b1 b3                            a1  a3
+
+                        a  a       a1  a3  b0 
+ H 2  ( A0  A1 ) B0   0 2
+                                     a0  a2   b1 
+                                                         . So that, the matrices F2, G2, and H2 can call
+                         a1  a3
+function FGH2() yields:
+
+
+                                F 2  FGH 2(a0 , a1 , b0  b2 , b1  b3 )
+                                 G 2  FGH 2(a0 +a2 , a1  a3 , b2 , b3 )                                         (9)
+                                 H 2  FGH 2(a0 +a2 , a1  a3 , b0 , b1 )
+
+
+Obviously, the matrix F2 is calling function FGH2() with parameters that does not need
+combination of the sets with element bi. The matrix G2 and H2 are calling function FGH2()
+
+
+                                                         7
+                                                                        Communications_of_the_CCISA
+            Regular Paper
+                                                                          Vol.30__No._2__May._2024
+
+
+
+
+with parameters that are combination of the sets with element ai. In (9), rewrite the terms in
+ t0  a0  a2 and t1  a1  a3 as follows:
+
+                            F 2  FGH 2(a0 , a1 , b1  b3 , b0  b2 )
+                                 G 2  FGH 2(t0 , t1 , b2 , b3 )                              (10)
+                                  H 2  FGH 2(t0 ,t1 , b0 , b1 )
+
+
+Next, the 44 involutory matrix for matrix multiplication is given as
+
+                                          D0   F 2  G 2 
+                                          D    F 2  H 2 ,
+                                          1              
+
+where the symbol of  is represented the matrix addition. In the simplified case, the matrix
+multiplication can be performed by 9 multiplications and 20 additions (9M, 20A). Two items
+t0  a0  a2 and t1  a3  a1 are known because the value ai of the elements of the matrix A,
+can be precomputed in the program. So that the method only uses 9 multiplications and 18
+additions, that is remarked as (9M, 18A). The 44 involutory matrix for the matrix
+multiplication is written by python program that is called Scheme 1. So that, Scheme 1 is need
+4 times in AES MixColumns transformation that there are 36 multiplications and 72 additions
+(36M, 72A).
+
+                 Scheme 1: 44 involutory matrix (9M, 20A)
+                 def FGH4(a0,a1,a2,a3,b0,b1,b2,b3):
+                     t0=a0^a2; t1=a1^a3
+                     F2=FGH2(a0,a1,b0^b2,b1^b3)
+                     G2=FGH2(t0,t1,b2,b3)
+                     H2=FGH2(t0,t1,b0,b1)
+                     d0=F2[0]^G2[0]
+                     d1=F2[1]^G2[1]
+                     d2=F2[0]^H2[0]
+                     d3=F2[1]^H2[1]
+                     return [d0,d1,d2,d3]
+
+3.3 Reducing the multiplications in 88 involutory matrix for matrix multiplication
+
+   Matrix multiplication is needed M=64, A=56, where, M is multiplications, A is additions.
+The matrix is 8×8 involutory matrix in AES MixColumns transformation that is required twice
+times matrix multiplication:
+                                                      8
+                                                                                             Communications_of_the_CCISA
+                Regular Paper
+                                                                                               Vol.30__No._2__May._2024
+
+
+
+
+                      d 0   a0        a1   a2   a3     a4    a5     a6     a7  b0 
+
+
+                    D0 A0 A1 B0
+                     d  a             a0   a3   a2     a5    a4     a7     a6   b1 
+                      1  1
+                      d 2   a2        a3   a0   a1     a6    a7     a4     a5  b2 
+                                                                                
+                      d3    a3       a2   a1   a0     a7    a6     a5     a4   b3 
+                                                                                             ,                       (11)
+                      d 4   a4        a5   a6   a7     a0    a1     a2     a3  b4 
+
+                    D1 A1 A0 B1
+                       
+                      d5   a5
+                     d  a
+                      6  6
+                      d 7   a7
+                                         a4
+                                         a7
+                                         a6
+                                              a7
+                                              a4
+                                              a5
+                                                   a6
+                                                   a5
+                                                   a4
+                                                          a1
+                                                          a2
+                                                          a3
+                                                                a0
+                                                                a3
+                                                                a4
+                                                                       a3
+                                                                       a0
+                                                                       a1
+                                                                                   
+                                                                              a2  b5 
+                                                                              a1  b6 
+                                                                                   
+                                                                              a0  b7 
+
+
+           b0       b4        a0                   a1     a2    a3          a4            a5   a6   a7 
+           b        b        a                     a0     a3       
+                                                                     a2         a              a4   a7   a6 
+where B0    , B1    , A0                                          , A1  
+             1          5           1                                               5
+                                                                                                                 .
+           b2       b6        a2                   a3     a0    a1          a6            a7   a4   a5 
+                                                                                                        
+           b3       b7        a3                   a2     a1    a0          a7            a6   a5   a4 
+
+
+By (11), it can be used to reduce the multiplications in term of Equation (6) form as follows:
+
+                               D0   A0 ( B0  B1 )  ( A0  A1 ) B1   F 4  G 4 
+                               D   A ( B  B )  ( A  A ) B    F 4  H 4 , .
+                               1 0 0           1        0    1    0             
+
+where the symbol of  is represented the matrix addition, F 4  A0 ( B0  B1 ) ,
+G 4  ( A0  A1 ) B1 , and H 4  ( A0  A1 ) B0 .
+
+                                             a0   a1    a2     a3  b0  b4 
+                                            a     a0    a3     a2   b1  b5 
+                                       F4   1                                                                      (12)
+                                             a2   a3    a0     a1  b2  b6 
+                                                                               
+                                             a3   a2    a1     a0  b3  b7 
+
+
+In (12), the matrix F4 calling function FGH4() is as below.
+
+F 4  FGH 4 (a0 , a1 , a2 , a3 , b0  b4 , b1  b5 , b2  b6 , b3  b7 ) ,
+
+                               a0  a4        a1  a5       a2  a6     a3  a7  b4 
+                              a  a           a0  a4       a3  a7     a2  a6  b5 
+                         G4   1 5                                                         .                        (13)
+                               a2  a6        a3  a7       a0  a4     a1  a5  b6 
+                                                                                  
+                               a3  a7        a2  a6       a1  a5     a0  a4  b7 
+
+
+                                                                9
+                                                                                         Communications_of_the_CCISA
+               Regular Paper
+                                                                                           Vol.30__No._2__May._2024
+
+
+
+
+The matrix G4 calling function FGH4() is rewritten as below:
+
+G 4  FGH 4 (a0  a4 , a1  a5 , a2  a6 , a3  a7 , b4 , b5 , b6 , b7 )
+
+                               a0  a4       a1  a5      a2  a6     a3  a7  b0 
+                              a  a          a0  a4      a3  a7     a2  a6   b1 
+                         H4   1 5                                                        .                   (14)
+                               a2  a6       a3  a7      a0  a4     a1  a5  b2 
+                                                                                
+                               a3  a7       a2  a6      a1  a5     a0  a4  b3 
+
+
+In (14), matrix H4 calling function FGH4() is rewritten as below.
+
+H 4  FGH 4 (a0  a4 , a1  a5 , a2  a6 , a3  a7 , b0 , b1 , b2 , b3 ) .
+
+It needs 27 multiplications and 76 additions, namely, (27M, 76A), the two items can be replaced
+as t0  a0  a4 ,   t1  a1  a5 , t2  a2  a6 and t3  a3  a7 that precomputing for matrix
+multiplication is only 72 additions, namely, (27M, 72A). Consequently, the matrix
+multiplication is simplified in MixColumns step in AES that needs two times 8x8 matrix
+multiplication, the operation is needs 54 multiplications and 148 additions, namely, (54M,
+144A). The 88 involutory matrix for matrix multiplication is called Scheme 2 that can further
+be rewritten by python program as follows:
+
+
+                     Scheme 2: 88 involutory matrix (27M, 76A)
+                     def FGH8(a0,a1,a2,a3,a4,a5,a6,a7,b0,b1,b2,b3,b4,b5,b6,b7):
+                         t0=a0^a4;t1=a1^a5;t2=a2^a6;t3=a3^a7
+                         F=FGH4(a0,a1,a2,a3,b0^b4,b1^b5,b2^b6,b3^b7)
+                         G=FGH4(t0,t1,t2,t3,b4,b5,b6,b7)
+                         H=FGH4(t0,t1,t2,t3,b0,b1,b2,b3)
+                         D=[0]*8
+                         for i in range (0,len(F)):
+                               D[i]=F[i]^G[i]
+                          for i in range (0,len(F)):
+                                D[i+4]=F[i]^H[i]
+                          return D
+
+
+
+
+                                                             10
+                                                                               Communications_of_the_CCISA
+                Regular Paper
+                                                                                 Vol.30__No._2__May._2024
+
+
+
+
+3.4 Reducing the multiplications in 1616 involutory matrix for matrix multiplication
+
+  Using the 1616 matrix is only a matrix multiplication in AES MixColumns, which is 256
+multiplications and 240 additions. A 16×16 involutory matrix for matrix multiplication is as
+shown below.
+
+ d 0   a0      a1    a2     a3    a4    a5    a6    a7    a8    a9    a10   a11   a12   a13   a14   a15   b0 
+d  a           a0    a3     a2    a5    a4    a7    a6    a9    a8    a11   a10   a13   a12   a15   a14   b1 
+ 1  1
+ d 2   a2      a3    a0     a1    a6    a7    a4    a5    a10   a11   a8    a9    a14   a15   a12   a13   b2 
+                                                                                                          
+
+D0
+ d3   a3
+ d 4   a4
+  
+ d5   a5
+                  a2
+                  a5
+                  a4
+                        a1
+                        a6
+                        a7
+                              A0
+                               a0
+                               a7
+                               a6
+                                     a7
+                                     a0
+                                     a1
+                                           a6
+                                           a1
+                                           a0
+                                                 a5
+                                                 a2
+                                                 a3
+                                                       a4
+                                                       a3
+                                                       a2
+                                                             a11
+                                                             a12
+                                                             a13
+                                                                   a10
+                                                                   a13
+                                                                   a12
+                                                                         a9
+                                                                         a14
+                                                                         a15
+                                                                               A1
+                                                                               a8
+                                                                               a15
+                                                                               a14
+                                                                                     a15
+                                                                                     a8
+                                                                                     a9
+                                                                                           a14
+                                                                                           a9
+                                                                                           a8
+                                                                                                 a13
+                                                                                                 a10
+                                                                                                 a11
+                                                                                                       B0
+                                                                                                       a12   b3 
+                                                                                                       a11   b4 
+                                                                                                             
+                                                                                                       a10   b5 
+d  a           a7    a4     a5    a2    a1    a0    a1    a14   a15   a12   a13   a10   a11   a8    a9   b6 
+ 6  6                                                                                                     
+ d 7   a7      a6    a5     a4    a1    a2    a1    a0    a15   a14   a13   a12   a11   a10   a9    a8   b7 
+d   a         a9    a10    a11   a12   a13   a14   a15   a0    a1    a2    a3    a4    a5    a6    a7   b8 
+ 8  8                                                                                                     
+ d9   a9       a8    a11    a10   a13   a12   a15   a14   a1    a0    a3    a2    a5    a4    a7    a6   b9 
+                                                                                                          
+ d10   a10     a11   a8     a9    a14   a15   a12   a13   a2    a3    a0    a1    a6    a7    a4    a5  b10 
+
+
+D1
+ d11   a11
+  
+ d12   a12
+d  a
+                  a10
+                  a13
+                  a12
+                        a9
+                        a14
+                        a15
+                              A1
+                               a8
+                               a15
+                               a14
+                                     a15
+                                     a8
+                                     a9
+                                           a14
+                                           a9
+                                           a8
+                                                 a13
+                                                 a10
+                                                 a11
+                                                       a12
+                                                       a11
+                                                       a10
+                                                             a3
+                                                             a4
+                                                             a5
+                                                                   a2
+                                                                   a5
+                                                                   a4
+                                                                         a1
+                                                                         a6
+                                                                         a7
+                                                                               A0
+                                                                               a0
+                                                                               a7
+                                                                               a6
+                                                                                     a7
+                                                                                     a0
+                                                                                     a1
+                                                                                           a6
+                                                                                           a1
+                                                                                           a0
+                                                                                                 a5
+                                                                                                 a2
+                                                                                                 a3
+                                                                                                       B1
+                                                                                                       a4   b11 
+                                                                                                             
+                                                                                                       a3  b12 
+                                                                                                       a2  b13 
+ 13   13                                                                                                  
+ d14   a14     a15   a12    a13   a10   a11   a8    a9    a6    a7    a4    a5    a2    a3    a0    a1  b14 
+d  a                                                                                                a0  b15 
+ 15   15       a14   a13    a12   a11   a10   a9    a8    a7    a6    a5    a4    a3    a2    a1
+
+
+The matrix can be used to reduce the multiplications in term of Equation (6) form as follows:
+
+                               D0   A0 ( B0  B1 )  ( A0  A1 ) B1   F 8  G8 
+                               D   A ( B  B )  ( A  A ) B    F 8  H 8 ,
+                               1 0 0           1        0    1    0            
+
+where the symbol of  is the matrix addition, the matrices F 8  A0 ( B0  B1 ) ,
+G8  ( A0  A1 ) B1 , and H 8  ( A0  A1 ) B0 can be representation form as below:
+
+
+
+
+                                                        11
+                                                                                            Communications_of_the_CCISA
+                Regular Paper
+                                                                                              Vol.30__No._2__May._2024
+
+
+
+
+                                     a0     a1    a2     a3     a4    a5     a6    a7   b0  b8 
+                                    a       a0    a3     a2     a5    a4     a7    a6   b1  b9 
+                                     1
+                                     a2     a3    a0     a1     a6    a7     a4    a5  b2  b10 
+                                                                                                   
+                                       a     a2    a1     a0     a7    a6     a5    a4   b3  b11 
+                               F8   3                                                                 .
+                                     a4     a5    a6     a7     a0    a1     a2    a3  b4  b12 
+                                                                                                   
+                                     a5     a4    a7     a6     a1    a0     a3    a2  b5  b13 
+                                    a       a7    a4     a5     a2    a3     a0    a1  b6  b14 
+                                     6                                                             
+                                     a7    a6    a5     a4     a3    a4     a1    a0  b7  b15 
+
+
+The matrix F8 calling function FGH8() is written as below.
+
+F 8  FGH 8 (a0 , a1 , a2 , a3 , a4 , a5 , a6 , a7 , b0  b8 , b1  b9 , b2  b10 , b3  b11 , b4  b12 , b5  b13 , b6  b14 ,
+       b7  b15 )
+
+      a0  a8             a1  a9    a2  a10    a3  a11      a4  a12      a5  a13     a6  a14         a7  a15   b8 
+     a a                 a0  a8    a3  a11    a2  a10      a5  a13      a4  a12     a7  a15         a6  a14   b9 
+      1 9
+      a2  a10            a3  a11   a0  a8     a1  a9       a6  a14      a7  a15     a4  a12         a5  a13  b10 
+                                                                                                                      
+        a a               a2  a10   a1  a9     a0  a8       a7  a15      a6  a14     a5  a13         a4  a12   b11 
+G8   3 11                                                                                                                      .
+      a4  a12            a5  a13   a6  a14    a7  a15      a0  a8       a1  a15     a2  a10         a3  a11  b12 
+                                                                                                                      
+      a5  a13            a4  a12   a7  a15    a6  a14      a1  a9       a0  a8      a3  a11         a2  a10  b13 
+     a  a                a7  a15   a4  a12    a5  a13      a2  a10      a3  a9      a0  a8          a1  a9  b14 
+      6 14                                                                                                            
+      a7  a15           a6  a14   a5  a13    a4  a12      a3  a11      a4  a10     a1  a9          a0  a8  b15 
+
+
+The matrix G8 calling the function FGH8() is as follows:
+
+G8  FGH 8 (a0  a8 , a1  a9 , a2  a10 , a3  a11 , a4  a12 , a5  a13 , a6  a14 , a7  a15 , b8 , b9 , b10 , b11 , b12 ,
+       b13 , b14 , b15 )
+
+       a0  a8            a1  a9    a2  a10     a3  a11     a4  a12      a5  a13      a6  a14        a7  a15  b0 
+      a a                a0  a8    a3  a11     a2  a10     a5  a13      a4  a12      a7  a15        a6  a14   b1 
+       1 9
+       a2  a10           a3  a11   a0  a8      a1  a9      a6  a14      a7  a15      a4  a12        a5  a13  b2 
+                                                                                                                      
+         a a              a2  a10   a1  a9      a0  a8      a7  a15      a6  a14      a5  a13        a4  a12   b3 
+H 8   3 11                                                                                                                     .I
+       a4  a12           a5  a13   a6  a14     a7  a15     a0  a8       a1  a15      a2  a10        a3  a11  b4 
+                                                                                                                      
+       a5  a13           a4  a12   a7  a15     a6  a14     a1  a9       a0  a8       a3  a11        a2  a10  b5 
+      a  a               a7  a15   a4  a12     a5  a13     a2  a10      a3  a9       a0  a8         a1  a9  b6 
+       6 14                                                                                                           
+       a7  a15          a6  a14   a5  a13     a4  a12     a3  a11      a4  a10      a1  a9         a0  a8  b7 
+
+                                                                 12
+                                                                                        Communications_of_the_CCISA
+               Regular Paper
+                                                                                          Vol.30__No._2__May._2024
+
+
+
+
+The matrix H8 calling function FGH8() is written as below.
+
+H 8  FGH8 (a0  a8 , a1  a9 , a2  a10 , a3  a11 , a4  a12 , a5  a13 , a6  a14 , a7  a15 , b0 , b1 , b2 , b3 , b4 , b5
+      , b6 , b7 )
+
+
+Matrix multiplication, using 4×4 matrix needs 16 multiplications and 12 additions; using 8×8
+matrix needs 64 multiplications and 56 additions; using 16×16 matrix needs 256 multiplications
+and 240 additions. Using Scheme 1 needs 36 multiplications and 80 additions; using Scheme 2
+needs 27 multiplications and 76 additions; Scheme 3 only uses 81 multiplications and 260
+additions. In summary, the number of the multiplications and memory sizes for different
+Schemes are as shown in Table 4. In Table 4, the symbol “M” represents the multiplications
+and the symbol “A” represents the additions.
+
+ Scheme 3: 1616 involutory matrix (81M, 260A)
+ def FGH16(a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13,a14,a15,b0,b1,b2,b3,b4,b5,b6,b7,
+               b8,b9,b10,b11,b12,b13,b14,b15):
+       t0=a0^a8;t1=a1^a9;t2=a2^a10;t3=a3^a11;t4=a4^a12;t5=a5^a13;t6=a6^a14;t7=a7^a15
+       F=FGH8(a0,a1,a2,a3,a4,a5,a6,a7,
+           b0^b8,b1^b9,b2^b10,b3^b11,b4^b12,b5^b13,b6^b14,b7^b15)
+       G=FGH8(t0,t1,t2,t3,t4,t5,t6,t7,b8,b9,b10,b11,b12,b13,b14,b15)
+       H=FGH8(t0,t1,t2,t3,t4,t5,t6,t7,b0,b1,b2,b3,b4,b5,b6,b7)
+       D=[0]*16
+       for i in range (0,len(F)):
+             D[i]=F[i]^G[i]
+       for i in range (0,len(F)):
+             D[i+8]=F[i]^H[i]
+       return D
+
+
+Note that the traditional circulant matrix multiplication in AES, which has to find inverse matrix
+for decryption processes. However, Scheme 1, Scheme 2 and Scheme 3 can be used both
+encryption and decryption in AES MixColumns and InvMixColumns transformation.
+
+
+                    Table 4: Different schemes need operations and memory sizes.
+    Matrix                                        Memory                                                        Memory
+                             (M, A)                                    Schemes                (M, A)
+ multiplication                                    sizes                                                         sizes
+   4x4 matrix             (64M, 48A)               4 bytes            Scheme 1            (36M, 80A)            12 bytes
+                                                             13
+                                                                   Communications_of_the_CCISA
+            Regular Paper
+                                                                     Vol.30__No._2__May._2024
+
+
+
+
+  8x8 matrix        (128M, 84A)         8 bytes       Scheme 2      (54M, 152A)       48 bytes
+ 16x16 matrix      (256M, 240A)        16 bytes       Scheme 3      (81M, 260A)      168 bytes
+
+
+
+4. Simulation results
+
+   The different methods of the multiplication execute time running 100,000 times in Intel
+Core i9-12900 @ 2.4GHz by python program and the results are given in Table 5.
+
+
+                 Table 5: Different schemes of multiplication executes time.
+            Multiplication                    Execution time                Memory size
+      Russian Peasant algorithm                     0.17 s                     0 bytes
+         Horner's rule [21]                         0.10 s                     8 bytes
+        The proposed method                         0.09 s                    16 bytes
+
+The proposed method is faster than Horner’s rule. As a result, the finite field multiplication is
+utilized for performing matrix multiplication in the 4×4 involutory matrix, designated as A4×4;
+the 8×8 involutory matrix, designated as A8×8, and the 16×16 involutory matrix, designated as
+A16×16, as detailed below:
+
+                                                01 03 04 05 06 08 0 B 07 
+                                                03 01 05 04 08 06 07 0 B 
+                                                                         
+                 01   02 04     06            04 05 01 03 0 B 07 06 08 
+                02    01 06     04                                     
+         A44                      , A88   05 04 03 01 07 0 B 08 06  , and
+                04    06   01   02            06 08 0 B 07 01 03 04 05 
+                                                                       
+                06    04 02     01            08 06 07 0 B 03 01 05 04 
+                                                0 B 07 06 08 04 05 01 03 
+                                                                         
+                                                07 0 B 08 06 05 04 03 01 
+
+
+
+
+                                               14
+                                                                                   Communications_of_the_CCISA
+                Regular Paper
+                                                                                     Vol.30__No._2__May._2024
+
+
+
+
+          01      03     04     05   06   07       08    09      0A   0B    0C    0D    0E     10    02    1E 
+          03      01     05     04   07   06       09    08      0B
+                                                                      0A   0D     0C    10     0E    1E    02
+                                                                   
+          04      05 01 03 08 09 06 07 0C 0 D 0 A 0 B 02 1E 0 E 10 
+                                                                   
+          05      04 03 01 09 08 07 06 0 D 0C 0 B 0 A 1E 02 10 0 E 
+          06      07 08 09 01 03 04 05 0 E 10 02 1E 0 A 0 B 0C 0 D 
+                                                                   
+          07      06 09 08 03 01 05 04 10 0 E 1E 02 0 B 0 A 0 D 0C 
+          08      09 06 07 04 05 01 03 02 1E 0 E 10 0C 0 D 0 A 0 B 
+                                                                   
+          09      08 07 06 05 04 03 01 1E 02 10 0 E 0 D 0C 0 B 0 A 
+A1616                                                            .
+           0A      0 B 0C 0 D 0 E 10 02 1E 01 03 04 05 06 07 08 09
+                                                                   
+          0B      0 A 0 D 0C 10 0 E 1E 02 03 01 05 04 07 06 09 08 
+                                                                   
+          0C      0 D 0 A 0 B 02 1E 0 E 10 04 05 01 03 08 07 06 07 
+         0 D      0C 0 B 0 A 1E 02 10 0 E 05 04 03 01 09 08 07 06 
+                                                                   
+         0E       10 02 1E 0 A 0 B 0C 0 D 06 07 08 09 01 03 04 05 
+          10      0 E 1E 02 0 B 0 A 0 D 0C 07 06 09 08 03 01 05 04 
+                                                                   
+          02      1E 0 E 10 0C 0 D 0 A 0 B 08 09 06 07 04 05 01 03 
+          1E      02 10 0 E 0 D 0C 0 B 0 A 09 08 07 06 05 04 03 01 
+         
+
+Note that the value of the elements in the involutory matrix is Hexadecimal.
+
+Using the traditional matrix multiplication and Schemes are for evaluating procedure running
+10,000 times. There are many methods for computing matrix multiplication, in which using the
+proposed multiplication for Schemes is very fast when compared other traditional methods of
+the matrix multiplication as shown in Table 6.
+
+
+                        Table 6: The computing time of the matrix multiplication.
+                                                                                                        Reducing
+  Multiplication        (4×4)     (8×8)    (16×16)        SCM 1          SCM 2       SCM 3              Percentage
+   algorithms           matrix    matrix    matrix       (9M,20A)      (27M,80A)   (54M,160A)        (16×16)- SCM 3
+                                                                                                     /(16×16)100%
+   Russian
+                        0.29s     1.14s     4.60s         0.16s          0.48s          1.48s              68%
+   Peasant
+ Horner's rule          0.19s     0.73s     2.88s         0.10s          0.31s          0.95s              67%
+ The proposed
+                        0.16s     0.64s     2.55s         0.09s          0.27s          0.83s              67%
+   method
+
+These matrices of diffusion data are used in the AES MixColumns transformation calculation
+as shown in Figure 2. Scheme 1 needs ShiftRows function, because the diffusion matrix of the
+size is smaller. Scheme 2 and Scheme 3 in matrix size have larger diffusion so that does not
+need ShiftRows functions.
+
+
+                                                           15
+                                                                                                                                           Communications_of_the_CCISA
+                    Regular Paper
+                                                                                                                                             Vol.30__No._2__May._2024
+
+
+
+
+                              Plaintext                                                          Plaintext                                             Plaintext
+
+                         AddRoundKey                                                        AddRoundKey                                              AddRoundKey
+
+                              SubBytes                                                           SubBytes                                              SubBytes
+
+                             ShiftRows
+
+        Scheme 1 MixColumns                                                          Scheme 2 MixColumns                                      Scheme 3 MixColumns
+         4×4 Matrix       4×4 Matrix       4×4 Matrix       4×4 Matrix                       8×8 Matrix       8×8 Matrix                                16×16 Matrix
+           Matrix           Matrix           Matrix           Matrix                           Matrix           Matrix                                     Matrix
+        multiplication   multiplication   multiplication   multiplication                   multiplication   multiplication                             multiplication
+
+
+
+
+                                                                   Key                                                           Key                                       Key
+                         AddRoundKey                             Expansion                  AddRoundKey                        Expansion             AddRoundKey         Expansion
+
+                              SubBytes                                                           SubBytes                                              SubBytes
+                             ShiftRows
+                         AddRoundKey                                                        AddRoundKey                                              AddRoundKey
+
+                            Ciphertext                                                          Ciphertext                                            Ciphertext
+
+                                      Figure 2: the matric of the different sizes using in the AES
+
+
+Using the traditional methods and Schemes by python language are for evaluating encryption
+procedure with different AES key lengths. The keys sizes are 128, 192, and 256 bits for running
+cipher 10,000 execution time as shown in Table 7, which it can be into graphical from in Figure
+3. The trade-off between matrix size and speed performance in AES Cipher would suggest that
+Scheme 2 (88 matrix) is better suitable for embedded systems that is faster than traditional
+matrix multiplication (44 matrix) running in AES MixColumns transformation; The keys of
+the lengths 128, 192, 256 bits can be reduced execution time ~12%, ~12%, and ~12%,
+respectively.
+
+
+Table 7: The keys lengths of 128, 192, and 256 bits execution time with different matrix size.
+      Matrix size                                                           AES 128                                       AES 192                       AES 256
+      4x4 matrix                                                              6.27                                             7.62                           9.04
+       Scheme1                                                                3.57                                             4.30                           5.13
+      8x8 matrix                                                             11.80                                            14.46                          17.15
+      Scheme 2                                                                5.34                                             6.56                           7.75
+     16x16 matrix                                                            23.01                                            28.04                          33.21
+      Scheme 3                                                               7.95                                             9.78                           11.67
+
+
+
+
+                                                                                                16
+                                                                         Communications_of_the_CCISA
+                  Regular Paper
+                                                                           Vol.30__No._2__May._2024
+
+
+
+
+                 35.00
+
+                 30.00
+
+                 25.00                                                             4x4 matrix
+                                                                                   Scheme1
+
+       seconds
+                 20.00
+                                                                                   8x8 matrix
+                 15.00                                                             Scheme 2
+
+                 10.00                                                             16x16 matirx
+                                                                                   Scheme 3
+                  5.00
+
+                  0.00
+                              AES 128          AES 192         AES 256
+
+                         Figure 3: AES execution time with the different key lengths
+
+
+
+5. Conclusion
+
+   To summarize, this study showed herein that the computational complexity matrix
+multiplication over GF(28) can be minimized by dividing the matrix into four submatrices and
+2-point cyclic convolution property. In comparison for each of the matrix sizes, in AES a key
+size of 128 bits, 192 bits, and 256 bits, Scheme 2 can be run on MixColumns step of the AES
+faster than (16M, 12A) method. Scheme 1, Scheme 2, and Scheme 3 can also be used for
+different key sizes that you need cryptographic strength. Scheme 1 and Scheme 2 matrix
+multiplication are fast than Scheme 3 for encryption and decryption. However, Scheme 3
+exhibits a superior branch number for enhancing data security. When using Scheme 2 and
+Scheme 3, in AES algorithm can remove ShiftRows step that is illustrated in Figure 1. In the
+future, Scheme 1, Scheme 2, and Scheme 3 could also be utilized in VLSI circuit design to
+reduce the number of logic gates required for the MixColumns and InvMixColumns
+transformations.
+
+
+
+6. Acknowledgements
+
+  This study was supported in part by National Science and Technology Council NIST 111-
+2221-E-214-014 and NIST 112-2813-C-214-021.
+
+
+
+                                                     17
+                                                                 Communications_of_the_CCISA
+            Regular Paper
+                                                                   Vol.30__No._2__May._2024
+
+
+
+
+References
+
+[1] J. Daemen, V. Rijmen, AES proposal: Rijndael document version 2, 1999.
+[2] FIPS 197, Advanced Encryption Standard (AES) is updated by NIST FIPS 197-upd1, 2023
+    https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.197.pdf
+[3] J. Nakahara, E. Abrahao, “A new invoutory MDS matrix for the AES,” International
+    Jourmal of newtwork security, vol. 9, no. 2, pp. 109-116, 2009.
+[4] P. Junod, S. Vaudenay, “Perfect diffusion primitives for block ciphers. building efficient
+    MDS Matrices,” Lecture Notes in computer science, vol 3357, 2004.
+    https://doi.org/10.1007/978-3-540-30564-4_6
+[5] J. Lacan and J. Fimes, “Systematic MDS erasure codes based on vandermonde matrices,”
+    IEEE Trans. Commun. Lett., vol. 8, no. 9, pp. 570-572, 2004.
+[6] G. Murtaza and N. Ikram, “Direct exponent and scalar multiplication classes of an MDS
+    matrix,” IACR, http://eprint.iacr.org/2011/151, 2011.
+[7] D. Kwon, S. H. Sung, J. H. Song and S. Park, “Design of Block Ciphers and Coding
+     Theory,” Trends in Mathematics, vol. 8, no. 1, pp. 13-20, 2005.
+[8] B. W. Koo, H. S. Jang, J. H. Song, “Constructing and Cryptanalysis of a 16x16 Binary
+     Matrix as a Diffusion Layer,” Proceedings of Information Security Applications: 4th
+     International Workshop (WISA2003), Lecture Notes in Computer Science, Springer-
+     Verlag, vol. 2908, pp. 489-503, 2003.
+[9] B. W. Koo, H. S. Jang, J. H. Song, “On Constructing of a 32x32 binary matrix as a diffusion
+     layer for a 256-bit block cipher,” Proceedings of International Conference on Information
+     Security and Cryptology, Lecture Notes in Computer Science, vol. 4296, pp. 51-64,
+     Springer-Verlag, 2006.
+[10] P. S. L. M. Barreto and V. Rijmen, “The Khazad legacy-level block cipher,” First open
+     NESSIE Workshop, Leuven, 2000.
+[11] D. Kwon, J. Kim, S. Park, S.H. Sung, Y. Sohn, J.H. Song, Y. Yeom, E-J. Yoon, S, Lee, J.
+     Lee, S. Chee, D. Han, and J. Hong, “New block cipher: ARIA,” Proceedings of
+     International Conference on Information Security and Cryptology, Lecture Notes in
+     Computer Science, vol. 2971, pp. 432-445, 2004.
+[12] M. H. Jing, J. H. Chen, and Z. H. Chen, “Diversified Mixcolumn transformation of AES,”
+     Proc. Int. Conf. ICICS 2007, Singapore, December, pp. 10-13, 2007.
+[13] M. H. Jing and Z. H. Chen, “System for high-speed and diversified AES using FPGA,”
+     Microprocessors and Microsystems, vol. 31, no. 12, pp. 94–102, 2006.
+
+
+
+
+                                              18
+                                                                Communications_of_the_CCISA
+           Regular Paper
+                                                                  Vol.30__No._2__May._2024
+
+
+
+
+[14] G. Selimis, A. Fournaris, and O. Koufopavlou, “Applying low power techniques in AES
+     MixColumn/InvMixColumn transformations,” IEEE Int. Conf, Electronics, Circuits and
+     Systems ICECS’06, France, December, pp. 10-13, 2006.
+[15] A. Maximov, “AES MixColumn with 92 XOR gates,” Cryptology ePrint Archive, Report
+     2019/833, https://eprint.iacr.org/2019/833, 2019.
+[16] C. H. Yang and Y. S. Chien, “FPGA Implementation and Design of a Hybrid Chaos-AES
+     Color Image Encryption Algorithm,” Symmetry, vol. 12, no. 2, pp. 1-17, 2020.
+[17] B. Langenberg, H. Pham and R. Steinwandt, "Reducing the Cost of Implementing the
+     Advanced Encryption Standard as a Quantum Circuit," in IEEE Transactions on Quantum
+     Engineering, vol. 1, no. 2500112, pp. 1-12, 2020.
+[18] F. J. MacWilliams and N. J. Sloane, The theory of error-correcting codes: North-Holland,
+     1nd edn, 1978.
+[19] I. Mahboob, “Lookup table based multiplication technique for GF(2m) with cryptographic
+     significance,” IEE Proc. Commun., vol. 152, no. 6, pp.965-974, 2005.
+[20] W. S. Pienaar and M. Reza, “Survey on A Smart Health Monitoring System Based on
+     Context Awareness Sensing,” Communications_of_the_CCISA, vol. 25, no. 1, pp. 1-13,
+     2019.
+[21] Jeng-Jung Wang, Yan-Haw Chen, Guan-Hsiung Liaw, Jack Chang, Cheng-Chih Lee,
+     "Efficient schemes with diverse of a pair of circulant matrices for AES MixColumns-
+     InvMixcolumns transformation," Communications_of_the_CCISA, vol. 26, no. 2, pp. 1-
+     20, 2020.
+[22] J. J. Wang, Y. H. Chen, Y. W. Chen, and C. D. Lee, “Diversity AES in MixColomns step
+     with 8x8 circulant matrix,” International Journal of Engineering Technology and
+     Management Research, vol. 8 no. 9, pp. 19-35, 2021.
+
+
+
+
+                                             19
+

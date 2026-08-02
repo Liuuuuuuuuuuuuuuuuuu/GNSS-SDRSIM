@@ -1,0 +1,668 @@
+                                                              Communications_of_the_CCISA
+             Regular Paper
+                                                                Vol._32__No._2__May_2026
+
+
+
+
+         JavaScript 篩選與聚合策略對惡意網頁偵測效能之影響
+
+                                   胡語庭 1*、魏銪志 2
+                             1, 2
+                             國立臺北科技大學資訊與財金管理系
+                    1
+                      t113ep8014@ntut.org.tw、2 vickrey@mail.ntut.edu.tw
+
+摘要
+  隨著網路詐騙與釣魚攻擊日益猖獗，如何有效辨識惡意網頁已成為重要的資安議題。
+相較於傳統僅依賴 URL 或靜態網頁文本特徵的方法，支持動態網頁的 JavaScript 程式碼
+能更直接反映網頁實際行為，對於偵測隱藏於動態內容中的惡意行為具有潛在優勢。本
+研究以 JavaScript 為核心，針對釣魚網頁建構頁面層級之惡意網頁偵測方法，透過程式
+碼的結構轉換與圖特徵學習，擷取網頁中的行為特徵，並探討不同前處理與特徵整合策
+略對模型效能之影響。在實驗設計上，本研究分析 JavaScript 長度篩選對模型表現之影
+響，並比較多種頁面層級聚合方法，包括平均池化、最大池化與注意力機制。實驗結果
+顯示，直接以長度進行篩選可能導致關鍵特徵遺失，降低整體辨識能力；在聚合策略方
+面，最大池化能有效保留具有代表性的惡意特徵，在 F1-score 與 AUROC 等指標上表現
+較佳。本研究結果顯示，保留完整 JavaScript 並搭配適當的特徵聚合方式，有助於提升
+惡意網頁偵測之效能，也為後續多模態模型發展與實務應用提供參考基礎。
+
+
+關鍵詞：惡意網頁偵測、程式依賴圖、圖神經網路、特徵聚合、釣魚攻擊
+
+
+
+
+*
+    通訊作者 (Corresponding author)
+
+                                             1
+                                                                  Communications_of_the_CCISA
+            Regular Paper
+                                                                     Vol._32__No._2__May_2026
+
+
+
+
+The Impact of JavaScript Filtering and Aggregation Strategies on
+         Malicious Webpage Detection Performance
+
+                                Yu-Ting, Hu1*, Yu-Chih Wei 2
+   1, 2
+        Department of Information and Finance Management, National Taipei University of
+                                        Technology
+                   1
+                     t113ep8014@ntut.org.tw, 2 vickrey@mail.ntut.edu.tw
+
+Abstract
+    With the increasing prevalence of online fraud and phishing attacks, the effective detection
+of malicious webpages has become a critical cybersecurity challenge. Compared with
+traditional approaches that rely solely on URL features or static webpage content, JavaScript,
+which enables dynamic webpage functionality, can more directly reflect the actual behavior of
+a webpage and therefore provides potential advantages for identifying malicious activities
+hidden within dynamic content.
+    This study proposes a page-level malicious webpage detection approach for phishing
+webpage identification based on JavaScript analysis. JavaScript code is transformed into
+Program Dependence Graphs (PDGs), and Graph Neural Networks (GNNs) are employed to
+learn structural and behavioral features from the generated graphs. Furthermore, the effects of
+different preprocessing and feature aggregation strategies on detection performance are
+systematically investigated.
+    In the experimental design, the impact of JavaScript length filtering on model performance
+is analyzed, and several page-level aggregation methods, including mean pooling, max pooling,
+and attention-based aggregation, are compared. The experimental results indicate that filtering
+JavaScript solely based on code length may result in the loss of important behavioral
+information and consequently reduce overall detection performance. Regarding aggregation
+strategies, max pooling is found to effectively preserve representative malicious features and
+achieves superior performance in terms of F1-score and AUROC compared with other
+aggregation methods.
+    The findings demonstrate that retaining complete JavaScript content and adopting an
+appropriate feature aggregation strategy can improve the effectiveness of malicious webpage
+detection. The results also provide a valuable foundation for the development of future
+multimodal detection models and practical cybersecurity applications.
+
+
+Keywords: Malicious Webpage Detection, Program Dependence Graph, Graph Neural
+Network, Feature Aggregation, Phishing Attack
+
+
+                                               2
+                                             Communications_of_the_CCISA
+        Regular Paper
+                                               Vol._32__No._2__May_2026
+
+
+
+
+壹、 前言
+    惡意網頁早已成為網路攻擊的重要載體之一，攻擊者常透過釣魚網站或嵌入惡意程
+式碼的網頁，誘導使用者在不知情的情況下下載惡意程式或洩漏敏感資訊。其中，
+JavaScript 作為網頁的主要動態執行語言，經常被用於進行混淆、重新導向、惡意下載等
+攻擊行為，因此針對 JavaScript 的分析已成為惡意網頁偵測的重要研究方向 [5, 15]。
+    隨著深度學習與圖學習技術的發展，近年研究逐漸將 JavaScript 程式碼轉換為結構
+化的表示方式，例如抽象語法樹 (Abstract Syntax Tree, AST) 或程式依賴圖 (Program
+Dependence Graph, PDG)，並利用圖神經網路 (Graph Neural Network, GNN) 捕捉程式中
+的控制與資料依賴關係，以提升惡意行為辨識能力。然而現有研究多著重於模型設計，
+較少考慮實務應用中 JavaScript 資料本身的差異性與複雜性 [4, 6]。
+  在實際網頁中，一個網頁通常包含多個 JavaScript 檔案，其來源與功能都各有不同。
+除了可能包含與惡意行為相關的腳本外，也常夾雜用於呈現功能或行為分析的程式碼。
+在長度、結構與語意上存在較大差異，進而影響模型學習效果 [11]。因此，如何將多個
+JavaScript 的表示整合為單一網頁層級的特徵，也是影響最終分類效能的重要因素。Rozi
+等人 [11] 提出一種集合圖表示法，將網頁內所有的 JavaScript 轉換為 AST，透過
+graph2vec 進行特徵編碼後，利用等聚合函數將多個 JavaScript 的表示向量整合為單一的
+網頁層級表示向量，藉此判斷該網頁的整體惡意性。
+    在傳統機器學習與深度學習方法中，JavaScript 長度常作為一種特徵，並透過特徵
+選擇方法進行篩選 [1, 8, 9]。然而在圖學習的架構下，JavaScript 長度不僅影響特徵本身，
+也會進一步影響圖的節點與邊的分布，進而改變模型可學習的結構資訊。因此，在圖學
+習架構中 JavaScript 的篩選策略成為值得探討的問題。
+    基於上述觀察，本研究聚焦於兩個研究問題：JavaScript 長度篩選對惡意網頁偵測
+效能的影響；以及不同 JavaScript 聚合策略對網頁層級表示與模型效能的影響。本研究
+將 JavaScript 程式碼轉換為程式依賴圖，並透過圖神經網路取得向量表示，進一步比較
+不同長度篩選策略與聚合方法，包括平均池化、最大池化與注意力機制對模型效能之影
+響。期望透過這些實驗與分析，為 JavaScript 在基於圖學習的惡意網頁偵測研究上提供
+具體可參考的依據。
+
+
+貳、文獻探討
+
+2.1 基於 JavaScript 的惡意網頁偵測方法
+
+
+    JavaScript 在惡意網頁攻擊中常扮演關鍵角色，攻擊者可透過重新導向、資料竊取
+或動態載入等方式實現攻擊目的 [4]。針對惡意 JavaScript 的偵測方法主要可分為靜態
+分析與動態分析兩大類 [8]。靜態分析是在不執行網頁或其相關程式碼的前提下進行
+[10]，通常基於程式碼本身的語法結構與統計特徵，例如 AST、詞彙分布及程式碼長度
+
+                                3
+                                             Communications_of_the_CCISA
+        Regular Paper
+                                               Vol._32__No._2__May_2026
+
+
+
+
+等，能夠快速處理大量樣本，適用於大規模偵測。但此類方法在面對混淆或加密程式碼
+時，偵測效果往往受到限制 [13]。
+     動態分析則透過觀察程式執行過程中的實際行為來辨識惡意行為，雖然具備較高的
+準確性，但其分析成本與執行風險較高，且不易應用於大規模場景 [4]。為解決上述問
+題，近年研究逐漸引入結構化的表示方法，將 JavaScript 程式碼轉換為圖結構，如 AST、
+控制流與資料流圖。並結合圖神經網路進行學習，以更完整地捕捉程式中的語意與依賴
+關係 [5]。其中 JStrong 方法 [4] 進一步將程式轉換為程式依賴圖，並透過圖剪枝
+(pruning) 移除與實際行為無關的節點，以提升圖的品質與模型學習效率。該方法結合門
+控圖神經網路 (Gated Graph Neural Network, GGNN) 與圖注意力網路 (Graph Attention
+Network, GAT)，在惡意 JavaScript 偵測任務中展現良好的效果，顯示這種表示對於捕捉
+程式行為具有顯著優勢 [4]。為兼顧分析效率與偵測準確性，結合靜態與動態分析的混
+合方法也成為重要的研究方向 [5]。
+
+
+2.2 程式結構表示與圖神經網路
+
+
+  AST 為程式碼的樹狀結構表示，能夠呈現程式語言的語法結構與語法關係，通常是
+由解析器從原始程式碼建構而成，用於表示語法層級的節點與其階層關係 [6]。控制流
+程圖 (Control Flow Graph, CFG) 著重於程式執行流程，透過節點表示基本區塊、邊表示
+控制流轉移，用於表現程式的執行路徑與分支結構 [4]。而程式依賴圖則以 AST 與 CFG
+為基礎，進一步整合控制依賴與資料依賴關係，不僅表示程式的執行邏輯，也呈現變數
+之間的資料傳遞與相互影響關係，使其成為靜態程式分析中的重要表示方式之一。相較
+於單純使用 AST 或 CFG，PDG 能提供更完整的語義資訊 [4, 6, 7]。最後再基於上述的
+程式結構表示，利用圖神經網路進一步對其進行特徵學習，透過訊息傳遞機制建模節點
+之間的語法與語義關係，此種方法已被廣泛應用於程式分析與惡意程式碼偵測任務中
+[4, 5 , 6, 12, 15]。
+
+
+2.3 JavaScript 聚合與資料處理問題
+
+
+  在圖神經網路中，聚合的目的在於整合鄰近節點的特徵表示，以學習圖結構中的局
+部關係。常見的聚合方式包括平均、最大值以及基於注意力機制的加權聚合，這些方法
+能有效捕捉節點間的結構資訊並提升模型的表現能力。其中，GAT 透過學習鄰近節點的
+重要性權重，使模型能自動關注較為關鍵的節點，進一步提升特徵表達能力 [4]。
+  現有研究在處理圖結構的規模差異時，多採用池化或圖縮減等方法降低圖的複雜度
+並統一其表示形式。例如在圖層級任務中，常透過全域池化將節點表示整合為固定維度
+的圖向量，以應對節點數量不一致的問題 [4]。然而這些方法主要應用於一般圖學習場
+景，對於 JavaScript 程式碼中因長度差異所造成的結構與語意變化仍缺乏深入探討。在
+
+                                4
+                                   Communications_of_the_CCISA
+      Regular Paper
+                                     Vol._32__No._2__May_2026
+
+
+
+
+惡意 JavaScript 分析任務中，程式碼長度不僅會影響圖中節點與邊的數量，也會進一步
+改變整體圖結構的複雜度與資訊密度，進而影響模型的學習效果。儘管已有研究探討透
+過圖規模縮減或節點選擇等方式提升模型效率或降低雜訊干擾 [4, 14]，針對 JavaScript
+長度差異本身及其對圖學習影響之探討仍相對有限。
+    此外，現有方法多以單一程式或單一圖為分析單位，較少考量頁面層級中多個
+JavaScrip 之間的整合與交互影響；同時，對於不同聚合策略與資料篩選機制之間的關係
+也缺乏系統性的比較與分析。因此本研究將以頁面層級為主要分析單位，進一步探討
+JavaScript 長度篩選機制與不同聚合方法對模型效能之影響，以補足現有研究之不足。
+
+
+參、研究方法
+
+  釣魚網頁為目前常見的網路攻擊形式之一，攻擊常結合網頁內容與 JavaScript 程式
+行為，因此本研究以 JavaScript 程式行為為核心，設計一套結合程式分析與圖學習之惡
+意網頁偵測流程。
+
+
+3.1 實驗流程
+
+
+  本研究整體流程如圖一所示。首先從資料集中取得網頁 URL 及其對應的 HTML 內
+容，並從中擷取 JavaScript 程式碼。再透過前處理步驟對程式碼進行清理與篩選，並將
+其轉換為抽象語法樹，進一步建構程式依賴圖表示程式中的控制流程與資料依賴關係。
+為了降低雜訊對模型學習的影響，接著再對圖結構進行剪枝，移除缺乏實際依賴關係的
+節點。完成 PDG 的建構後，將其輸入至結合門控圖神經網路與圖注意力機制之模型，
+以學習 JavaScript 的結構語意表示，並於後續實驗中將多個 JavaScript 特徵整合為頁面
+層級表示。
+  本研究於實驗中所使用的資料來源、標註方式、資料規模與前處理流程。為了確保
+研究結果具備可重現性與實務可信度，本研究以公開學術資料集作為研究基礎，並於資
+料處理階段建立一致的資料處理流程與切分策略，使所有樣本於模型訓練與評估過程中
+遵循相同標準。
+
+
+3.2 資料標註與前處理
+
+
+
+
+                         5
+                                         Communications_of_the_CCISA
+       Regular Paper
+                                           Vol._32__No._2__May_2026
+
+
+
+
+  本研究採用公開資料集 PhreshPhish [2, 3] 作為主要資料來源。該資料集的惡意類別
+著重於釣魚網站，提供網頁 URL、HTML 內容及對應的標註資訊，能更完整實際的呈現
+網路環境中釣魚攻擊的特性。在標註方式上，資料集已提供網頁層級的標籤。本研究依
+據其標註將樣本區分為釣魚網站 (Phish/1) 與良性網站 (Benign/0)，並以網頁作為模型
+
+
+
+
+                       圖一：實驗流程圖
+
+
+訓練與評估的基本單位，未對單一的 JavaScript 程式碼進行額外標註。而原始公開資料
+集中，每筆資料皆包含完整的 HTML 原始碼。本研究透過解析 HTML 擷取其中的
+JavaScript 程式碼，並以嵌入於頁面中的 inline JavaScript 作為主要的分析內容。為了確
+保後續圖建構與模型訓練的穩定性，本研究針對擷取出的 JavaScript 程式碼進行前處理。
+首先進行語法解析檢查，移除無法成功轉換為抽象語法樹的程式碼，避免後續圖建構過
+程發生錯誤。接著進行基礎的資料清理，降低非語意資訊對分析結果的影響。此外，考
+量 JavaScript 長度差異可能影響後續圖結構表示，本研究亦將其納入實驗分析。
+     在資料集規模方面，原始資料集約包含近五十萬筆 URL。本研究抽取其中良性與惡
+意頁面各 25,000 筆，共 50,000 筆的頁面層級資料集。由於每一個頁面可能包含多段 inline
+JavaScript，因此 JavaScript 層級的資料量大於頁面數。經過 HTML 解析後，共擷取 752,354
+筆 inline JavaScript。後續再透過語法解析檢查、空白及標註清理、去重複、圖建構與
+pruning 等處理後，在未進行長度篩選 (full) 設定下共保留 334,653 筆可用的 JavaScript；
+而在有進行長度篩選 (filtered) 的設定則保留 226,926 筆可用的 JavaScript。雖然頁面層
+級資料在抽樣時維持良性與惡意各半之平衡分布，但在檔案層級由於不同頁面包含的腳
+本數量不同，且部分樣本於前處理或圖建構過程中遭移除，因此類別分布不再維持平衡。
+後續模型評估需同時考量兩種層級的影響。表一與表二彙整本研究資料規模與類別分布。
+
+
+
+
+                             6
+                                                    Communications_of_the_CCISA
+        Regular Paper
+                                                      Vol._32__No._2__May_2026
+
+
+
+
+                    表一：資料來源與前處理後資料規模統計
+                 項目                                   數量
+                 原始資料集 URL 規模 (約)                  500,000
+                 抽樣後頁面數                             50,000
+                 inline JavaScript                 752,354
+                 Full (未篩選) JavaScript             343,095
+                 Filtered (篩選) JavaScript          256,672
+                 Full (未篩選) 可用 PDG                 334,653
+                 Filtered (篩選) 可用 PDG              226,926
+
+
+                  表二：頁面層級與 JavaScript 層級之類別分布
+            設定                   良性 (Benign)       釣魚 (Phish)
+            Page-level                    25,000         25,000
+            Full (未篩選)                   249,465         85,188
+            Filtered (篩選)                190,103         36,823
+
+
+3.3 資料切分策略
+
+
+     本研究採用以頁面 (page/URL) 為單位的五折交叉驗證 (5-fold cross-validation) 進
+行模型訓練與效能評估。首先依據頁面層級標籤，將資料集以分層抽樣方式劃分為五個
+folds，使各 fold 中良性與惡意頁面的比例維持一致。由於本研究的主題為頁面層級的惡
+意網頁偵測，因此所有資料切分皆以頁面為單位進行。同一頁面所對應的所有 JavaScript
+程式碼僅會出現在單一資料子集中，避免資料汙染，使模型在訓練過程中不會間接接觸
+到測試資料的資訊，進而降低過擬合風險，並確保評估結果之公平性與可信度。
+     在每一輪交叉驗證中，選定其中一個 fold 作為該輪的測試集，其餘四個 folds 作為
+訓練資料。接著再由該訓練資料中以分層抽樣的方式切分出 12.5% 的資料作為驗證集，
+其餘約 87.5% 作為訓練集，用於模型訓練與模型選擇。測試集於該輪中完全不參與訓練
+與模型調整，因此可作為評估模型泛化能力的客觀依據。在五折交叉驗證過程中，各 fold
+會輪流作為測試集；每一輪皆重新訓練模型，模型參數彼此獨立，並不延續前一輪之訓
+練結果。完成五輪實驗後，將各 fold 的測試結果取平均並計算標準差，作為該模型設定
+之整體效能評估。另外為了確保不同實驗設定之比較具備公平性，本研究在比較不同資
+料處理策略與模型設計時，皆採用相同的資料切分方式與實驗流程，僅針對資料前處理
+條件或模型結構進行調整，使觀察到的效能差異能較直接地反映方法本身的影響，而非
+來自資料切分所造成的偏差。
+
+3.4 JavaScript 長度篩選實驗
+
+                                     7
+                                                  Communications_of_the_CCISA
+         Regular Paper
+                                                     Vol._32__No._2__May_2026
+
+
+
+
+  本節實驗方法著重在分析 JavaScript 長度篩選對模型效能的影響。考量 JavaScript 程
+式碼在長度上的差異，部分樣本可能過短而缺乏語意資訊，或過長而包含較多與主要行
+為無關的程式碼，本研究進一步分析其長度分布，並探討長度篩選對模型效能之影響。
+為了使長度篩選設定具備資料依據，本研究先對所有通過語法解析檢查的 JavaScript 進
+行長度統計分析。統計結果如表三所示。
+
+
+                     表三：JavaScript 長度分布統計與篩選門檻
+                    統計量                     長度 (字元數)
+                    最小值 (min)                        30
+                    第 5 百分位 (p5)                     40
+                    第一四分位數 (Q1)                     128
+                    中位數 (median)                    371
+                    第三四分位數 (Q3)                   1,345
+                    第 95 百分位 (p95)                6,278
+                    第 99 百分位 (p99)               25,716
+                    平均值 (mean)                    2,045
+                    長度篩選下限                           40
+                    長度篩選上限                        3,170
+
+
+    結果顯示 JavaScript 長度呈現長尾分布。為避免極端長度樣本對模型學習造成影響，
+本研究採用四分位距 (Interquartile Range, IQR) 方法設定上界門檻；另外，針對過短之
+JavaScript，下界門檻採用長度分布之第 5 百分位數作為依據。最終本研究設定長度篩選
+範圍為 40 至 3170 字元，比較 full 及 filtered 兩種設定下，圖結構與模型效能之影響。
+
+
+                     表四：JavaScript 長度區間與類別比例分布
+ 長度區間 (字元)                    整體 (%)         Benign (%)         Phish (%)
+ 小於 40                               2.94          2.66               3.59
+ 40~127                          18.28            17.78              19.44
+ 128~370                         23.21            25.40              18.13
+ 371~1344                        27.71            30.73              20.72
+ 1345~3170                       10.92            11.58               9.39
+ 3171~6278                       10.83             5.83              22.40
+ 6279~25716                       4.88             4.95               4.70
+ 大於 25716                         1.23             1.06               1.63
+ 總計                                  100           100                 100
+
+
+                                      8
+                                       Communications_of_the_CCISA
+        Regular Paper
+                                         Vol._32__No._2__May_2026
+
+
+
+
+     由表四可觀察到 JavaScript 長度分布呈現不均勻的現象，整體資料主要集中於中等
+長度區間。進一步比較不同類別之分布後可發現，良性樣本多集中於 128~1344 字元區
+間 (約占 56% )；相較之下，釣魚樣本在較長區間 (3171~6278 字元) 所占比例相對較高
+(22.40%)。此現象顯示釣魚網頁中出現較長 JavaScript 程式碼的情形較為常見，可能與
+程式碼混淆、惡意行為邏輯或多功能整合等因素有關。
+     然而，過去研究多將程式長度作為一項輔助特徵，並透過特徵選擇的方式進行處理
+[1, 8, 9]。而在本研究所採用的圖特徵學習的架構下，JavaScript 程式長度將直接影響所
+建構圖的節點數與邊數，進而改變圖的結構複雜度與資訊分布。因此長度篩選不僅為資
+料清理的一部分，更可能影響圖表示品質與模型效能。
+  在實驗設計上，首先對所有擷取出的 JavaScript 程式碼進行處理。依據實驗設定將
+資料分為兩組：一組保留所有通過語法檢查的程式碼，另一組則進一步套用長度篩選條
+件，僅保留長度介於特定範圍內的程式碼。完成分組後，兩組資料皆進行相同的後續處
+理流程，以降低非語意資訊對分析結果的干擾。後續流程與第 3.1 節所述之圖建構與模
+型架構相同，僅在是否套用長度篩選條件上有所差異。本研究透過比較不同長度篩選設
+定下之模型表現，分析長度篩選對圖結構特徵與模型效能的影響，並進一步探討保留完
+整 JavaScript 與進行長度篩選在資訊完整性與模型表現上的差異。
+
+
+3.5 JavaScript 聚合策略實驗
+
+
+    由於單一網頁通常包含多段 JavaScript 程式碼，各段程式碼在經過圖神經網路處理
+後將轉換為向量表示。為了進行網頁層級的分類，需將多段程式碼的特徵表示整合為單
+一特徵。因此本研究也將探討不同聚合策略對模型效能之影響。
+    在實驗流程中，首先將每段 JavaScript 程式碼轉換為程式依賴圖，並輸入圖神經網
+路以取得其對應的特徵向量表示。接著依據不同設定，將同一個網頁中所有 JavaScript
+的向量進行聚合，形成網頁層級特徵表示。
+    本研究將比較三種常見的聚合方式，分別為平均池化 (Mean Pooling)、最大池化
+(Max Pooling) 與注意力機制池化 (Attention Pooling)。在平均池化中，對所有向量取平
+均，表示整體的特徵分布；最大池化是取最大值以強調顯著特徵；注意力機制可依據各
+個 JavaScript 的重要性，動態分配其在聚合過程中的權重，使模型能自動聚焦於關鍵的
+特徵。完成特徵整合後，將網頁層級的特徵表示輸入分類模型進行預測，並比較不同聚
+合策略下之模型效能。透過此實驗可進一步分析不同整合方式對最終分類結果之影響，
+並評估何種方法較能有效保留關鍵行為資訊，以提升釣魚網頁偵測之準確性。
+
+
+3.6 評估指標
+
+
+
+                            9
+                                              Communications_of_the_CCISA
+        Regular Paper
+                                                Vol._32__No._2__May_2026
+
+
+
+
+     本研究採用多項分類評估指標衡量模型在釣魚網頁偵測任務中的效能，包括準確率
+(Accuracy)、精確率 (Precision)、召回率 (Recall)、F1-score 以及 ROC 曲線下面積 (Area
+Under the ROC Curve, AUROC)。其中 Accuracy 用於衡量模型整體預測正確的比例；
+Precision 衡量預測為釣魚網頁之樣本中實際為釣魚的比例；Recall 則表示所有釣魚網頁
+中被模型正確辨識的比例；F1-score 為 Precision 與 Recall 的調和平均數，可反映兩者之
+間的平衡表現。而 AUROC 用於評估模型在不依賴特定分類閾值的情況下區分良性與惡
+意樣本之能力，可反映模型整體判別能力。
+     考量到每個網頁所包含的 JavaScript 程式碼數量不同，且在前處理過程中部分程式
+碼可能因語法檢查或長度篩選而被移除，即使在網頁層級維持相同資料量，各樣本在實
+際輸入模型的資訊量仍可能存在差異。因此本研究以 F1-score 作為主要評估依據，以綜
+合衡量模型在 Precision 與 Recall 之間的平衡表現。
+
+
+肆、研究結果
+
+4.1 實驗環境與設定
+
+
+   本研究之實驗環境建置於具備 GPU 的系統上，使用的主要 GPU 採 NVIDIA GeForce
+RTX 3050 Laptop GPU (6GB VRAM)，環境使用 PyTorch 版本：2.5.1 (CUDA 12.1)。模型
+訓練採用 Adam 優化器，學習率設為 1 × 10−3，batch size 設定為 4，訓練 epoch 為 15。
+為了降低類別不平衡對模型訓練的影響，本研究於損失函數中加入類別權重。
+
+
+4.2 JavaScript 長度篩選實驗
+
+  本實驗目的在探討 JavaScript 長度篩選對於惡意網頁偵測效能之影響。考量原始資
+料中 JavaScript 長度分布差異較大，極端長度腳本可能為雜訊或無關程式碼，因此本研
+究依據資料分布進行長度篩選，並與未篩選之設定進行比較。
+  除了模型效能外，長度篩選也會直接影響可用的 JavaScript 圖樣本數量。由表五可
+知，在 full 設定下可用 JavaScript 數量為 334,653 筆；而在 filtered 設定下，僅保留 226,926
+筆，約為 full 的 67.81%，長度篩選使可用的樣本數減少約三分之一，顯示長度篩選不僅
+會改變輸入模型的樣本規模，也可能改變頁面層級所能保留的結構與行為資訊，因而對
+最終分類結果產生影響。長度篩選實驗結果如表六所示。
+
+
+
+
+                                10
+                                                       Communications_of_the_CCISA
+        Regular Paper
+                                                          Vol._32__No._2__May_2026
+
+
+
+
+                        表五：長度篩選前後之資料量變化
+            設定                  JavaScript 數量            相對比例
+            Full (未篩選)                    334,653         100.00%
+            Filtered (篩選)                 226,926          67.81%
+            減少數量                          107,727          32.19%
+
+
+                        表六：JavaScript 長度篩選實驗結果
+     設定                  Precision        Recall    F1-score     AUROC
+     Full (未篩選)             0.8116        0.7865     0.7988         0.9052
+     Filtered (篩選)          0.7515        0.8069     0.7782         0.8856
+
+
+      由實驗結果觀察，未進行長度篩選 (full) 的設定整體表現優於經過長度篩選
+(filtered)。full 組別在 Precision、F1score 與 AUROC 上皆明顯較高，表示保留完整的
+JavaScript 資訊時，模型能學習到較完整的頁面行為特徵，進而提升整體辨識能力。filtered
+組別雖然在 Recall 略有提升，表示模型對惡意樣本的偵測能力略為增加，但其 Precision
+與 AUROC 整體較低，表示模型在長度篩選後較容易將良性樣本誤判為惡意樣本，導致
+整體辨識品質下降，推測造成此現象的原因與惡意 JavaScript 的實際分布特性有關。部
+分惡意行為可能存在於較短的腳本中，若僅依長度進行篩選，這類具有高辨識價值的腳
+本可能被移除；另一方面，較長的 JavaScript 中也可能包含混淆或多階段控制邏輯的惡
+意行為。若將其篩選出，模型將無法學習其中的關鍵圖結構特徵。此外，長度篩選會影
+響頁面層級的 JavaScript 組成，使部分頁面在篩選後可能失去原本重要的特徵來源，進
+而降低整體表示能力。相較之下，full 組別能保留較完整的網頁上下文，使模型在聚合
+多個 JavaScript 特徵向量時維持較高的資訊完整性。本實驗結果顯示出，若單純以長度
+作為過濾條件會對模型效能造成負面影響。因此後續實驗皆採用未經長度篩選的 full 資
+料集作為主要的實驗設定。
+
+
+4.3 JavaScript 聚合策略實驗
+
+
+  在頁面層級的惡意網頁偵測任務中，每個網頁通常包含多個 JavaScript 檔案，如何將
+多個 JavaScript 檔案的特徵表示整合為單一的網頁向量是影響模型效能的重要因素之一。
+本研究比較了三種聚合方法，實驗結果如表七所示。
+
+
+
+
+                                     11
+                                                  Communications_of_the_CCISA
+         Regular Paper
+                                                    Vol._32__No._2__May_2026
+
+
+
+
+                         表七：JavaScript 聚合策略實驗結果
+             指標／策略               Mean     Max       Attention
+             Accuracy           0.8477   0.8649        0.8527
+             Precision          0.7897   0.8204        0.8295
+             Recall             0.8268   0.8339        0.7814
+             F1-score           0.8078   0.8269        0.8042
+             AUROC              0.9127   0.9292        0.9114
+
+
+  由實驗結果可觀察到，不同聚合方法在頁面層級分類任務中呈現出明顯差異。其中，
+最大池化在整體效能上表現最佳，在 Accuracy、Recall、F1-score 與 AUROC 等指標上
+皆取得較佳結果，顯示其在本研究設定下具備較佳的辨識能力。相較之下，平均池化將
+頁面中所有 JavaScript 特徵向量進行平均運算，以產生頁面層級之特徵表示。雖能維持
+相對穩定的整體表現，但當頁面中包含大量正常或無關腳本時，少數具有惡意特徵的
+JavaScript 可能在平均過程中被稀釋，使關鍵資訊難以凸顯，進而影響分類效果。而最
+大池化則透過保留各維度中的最大值，使頁面中較顯著之特徵能夠被保留下來，因此於
+多數評估指標上呈現較佳表現。
+    另一方面，注意力機制在 Precision 指標上表現相對較佳，表示其在降低誤判方面較
+為穩定。然而，其 Recall 與 F1-score 皆未優於最大池化，顯示注意力權重未能穩定提
+升對關鍵惡意特徵的整體辨識能力。本研究推測，其原因可能與資料標註方式有關。由
+於本研究僅具有頁面層級標籤，而缺乏個別 JavaScript 之標註資訊，因此模型無法明確
+得知哪些 JavaScript 為真正影響頁面分類結果之關鍵來源。在此情況下，注意力機制所
+學習到的權重可能受到頁面中大量良性 JavaScript 的影響，使注意力分配未必能集中於
+最具判別力的惡意特徵。相較之下，最大池化不需額外學習權重，而是直接保留頁面中
+最顯著之特徵訊號，因此在本研究資料集上呈現較佳且較穩定之整體效能。
+  綜合各項評估結果，最大池化於多數關鍵指標上展現出相對穩定且較佳的表現。雖
+然注意力機制在 Precision 上略具優勢，但其整體辨識能力仍未優於最大池化。因此，
+本研究於後續實驗中採用最大池化作為主要的頁面層級聚合方法。
+
+
+伍、結論與未來展望
+
+5.1 結論
+
+
+  本研究針對釣魚網頁偵測，提出以網頁 JavaScript 程式碼為核心，並以頁面為單位進
+行分析的方法。透過將程式碼轉換為圖結構並結合圖神經網路進行特徵學習，期望能捕
+捉隱含於網頁中的潛在惡意行為模式。本研究設計兩組實驗，探討不同前處理策略與頁
+面層級特徵整合方式對整體模型效能之影響。
+
+                                    12
+                                                                Communications_of_the_CCISA
+           Regular Paper
+                                                                   Vol._32__No._2__May_2026
+
+
+
+
+  在資料前處理方面，結果顯示若僅以程式碼長度作為篩選條件，雖可能降低部分雜
+訊，但可能同時也移除具有重要資訊的 JavaScript 程式碼，進而使模型在學習過程中無
+法完整掌握頁面行為特徵，影響分類表現。相較之下，保留完整 JavaScript 資訊可提供
+較豐富的上下文，有助於模型學習較完整的特徵表示，整體效能表現較為穩定。
+  在特徵聚合方面，不同策略之間呈現出明顯差異。最大池化在多項評估指標上相對
+呈現較佳的結果，顯示其在特徵整合過程中，可能較有助於保留對分類任務具有影響力
+的資訊。但這部分仍需進一步分析其與網頁中 JavaScript 分佈特性的關聯性，以及不同
+聚合策略在資訊整合上的差異。
+  整合兩組實驗的結果，目前模型於頁面層級的辨識效能仍有提升空間，因採用靜態
+分析，僅依賴 JavaScript 結構特徵難以全面呈現網頁的多面向，部分惡意行為可能未完
+全體現於程式碼結構中，或分散於其他資訊來源，使模型在判斷時仍面臨限制。後續可
+進一步結合其他模態資訊提升整體偵測能力。
+
+
+5.2 未來展望
+
+
+  本研究著重在 JavaScript 程式碼的行為結構特徵，目前已初步驗證其在釣魚網頁偵
+測任務中的應用潛力。但從實驗結果而言，模型仍有進一步提升空間。
+  在特徵設計方面，未來可結合 JavaScript 統計特徵，如程式碼長度、字元分布或可疑
+函式使用情形，以及 URL 語意特徵，整合不同層面的資訊來源，以發展多模態特徵融
+合模型。透過結構特徵與語意特徵的互補性，提升模型對惡意網頁之整體辨識能力與穩
+定性。並綜合 JavaScript 長度篩選與聚合策略之實驗結果，後續在多模態模型上將採用
+full 組別資料集與最大池化作為 JavaScript 分支之主要設定，以作為後續模型發展的基
+礎。
+     在頁面層級的處理上，目前聚合方法主要著重於將多個 JavaScript 特徵向量整合為
+單一向量，後續可進一步考慮不同腳本之間的關聯性，或引入更具彈性的加權與互動機
+制，使頁面表示能更精確反映其內部結構。此外，本研究以頁面層級標籤進行學習，但
+實際上並非所有 JavaScript 皆具有惡意的性質。未來若能取得更細緻的標註資訊或設計
+更適合該情境的學習方法，將有助於提升模型對更細節行為的辨識能力。後續研究將在
+此基礎上持續完善模型架構與實驗設計，逐步發展更完整的惡意網頁偵測方法。
+
+
+參考文獻
+
+[1] A. Alazab, A. Khraisat, M. Alazab, and S. Singh, “Detection of obfuscated malicious
+    javascript code,” Future Internet, 14(8):217, 2022.
+[2] T. Dalton, H. Gowda, G. Rao, S. Pargi, A. H. Khodabakhshi, J. Rombs, S. Jou, and M.
+    Marwah, “Phreshphish: A real-world, highquality, large-scale phishing website dataset and
+
+                                             13
+                                                                Communications_of_the_CCISA
+            Regular Paper
+                                                                   Vol._32__No._2__May_2026
+
+
+
+
+      benchmark,” 2026.
+[3]   T. Dalton, H. Gowda, G. Rao, S. Pargi, A. H. Khodabakhshi, J. Rombs, S. Jou, and M.
+      Marwah, “Phreshphish dataset,” 2026. Accessed: 2026-03-26.
+[4]   Y. Fang et al, “Jstrong: Malicious javascript detection based on graph neural network,”
+      Computers Security, 2022.
+[5]   Y. Fang, C. Huang, Y. Su, and Y. Qiu. “Detecting malicious javascript code based on
+      semantic analysis,” Computers & Security, 93:101764, 2020.
+[6]   A. Fass, M. Backes, and B. Stock. “Jstap: A static pre-filter for malicious javascript
+    detection,” In Proceedings of the 35th Annual Computer Security Applications Conference,
+    ACSAC '19, page 257–269, New York, NY, USA, 2019. Association for Computing
+    Machinery.
+[7] C. Hammer, M. Grimme, and J. Krinke, “Dynamic path conditions in dependence graphs,”
+    In Proceedings of the 2006 ACM SIGPLAN Symposium on Partial Evaluation and
+    Semantics-Based Program Manipulation, PEPM '06, page 58–67, New York, NY, USA,
+    2006. Association for Computing Machinery.
+[8] Y. Jiang and D. Wu, “An integrated chinese malicious webpages detection method based
+    on pre-trained language models and feature fusion,” In International Conference on Web
+    Information Systems and Applications, pages 155–167. Springer, 2022.
+[9] S. Ndichu, S. Kim, and S. Ozawa, “Deobfuscation, unpacking, and decoding of obfuscated
+     malicious javascript for machine learning models detection performance improvement,”
+     CAAI Transactions on Intelligence Technology, 5(3):184–192, 2020.
+[10] N. M. Phung and M. Mimura, “Detection of malicious javascript on an imbalanced dataset,”
+     Internet of Things, 13:100357, 2021.
+[11] M. Rozi, T. Ban, S. Kim, S. Ozawa, T. Takahashi, and D. Inoue, “Detecting malicious
+     websites based on javascript content analysis,” In Proceedings of the Computer Security
+     Symposium, pages 727–732, 2021.
+[12] M. F. Rozi, S. Ozawa, T. Ban, S. Kim, T. Takahashi, and D. Inoue, “Understanding the
+     influence of AST-JS for improving malicious webpage detection,” Applied Sciences,
+     12(24):12916, 2022.
+[13] A. El Mahdaouy, S. Lamsiyah, M. Janati Idrissi, H. Alami, Z. Yartaoui, and I. Berrada,
+     “DomURLs_BERT: Pre-trained bert-based model for malicious domains and URLs
+     detection and classification,” Journal of Network and Systems Management, 34(2):36,
+     2026.
+[14] A. Singh, “Malicious and benign webpages dataset,” Data in brief, 32:106304, 2020.
+[15] W. Xu, F. Zhang, and S. Zhu, “Jstill: mostly static detection of obfuscated malicious
+     javascript code,” CODASPY '13, page 117–128, New York, NY, USA, 2013. Association
+
+                                              14
+                                  Communications_of_the_CCISA
+        Regular Paper
+                                    Vol._32__No._2__May_2026
+
+
+
+
+  for Computing Machinery.
+
+
+[作者簡介] Biography
+   胡語庭，現為國立臺北科技大學資訊與財金管理系金融科技與資訊安全產碩專班研
+究生，研究方向為多模態惡意網頁偵測之研究。
+   魏銪志，國立中央大學資訊管理博士，現為國立臺北科技大學資訊與財金管理系副
+教授。研究方向包括金融科技安全、資訊安全風險評估 (ISRA)、監管科技 (RegTech)、
+車載網路安全 (VANET security)、資訊安全管理以及企業持續性管理之研究。
+
+
+
+
+                             15
+

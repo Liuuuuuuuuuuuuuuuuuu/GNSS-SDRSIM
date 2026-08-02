@@ -1,0 +1,589 @@
+                                                        Communications_of_the_CCISA
+             Regular Paper
+                                                          Vol._32__No._2__May_2026
+
+
+
+
+    基於大型語言模型與分層式架構之可解釋性網路異常偵測系統
+
+                         柯唯廉 1*、陳勝裕 2、蔡孟宏 3、黃秀娟 4
+                           1, 2, 3, 4
+                                      中華電信研究院資通安全研究所
+                   1
+                     ko2964845643@cht.com.tw、2 m10141@cht.com.tw、
+                          3
+                            mht@cht.com.tw、4 pattyh@cht.com.tw
+
+摘要
+       隨著網路攻擊手法日益複雜，以機器學習或深度學習為核心的網路入侵偵測系統雖
+能顯著提升威脅偵測率，卻在實務應用上受制於缺乏決策可解釋性缺陷，致使資安人員
+難以驗證警報真實性，進而引發嚴重的警報疲勞。為全方位突破上述侷限，本研究提出
+一套整合大型語言模型與分層設計之異常偵測系統。在威脅偵測模組中，本系統結合經
+過微調的 T5Gemma2 監督式分類器與孤立森林非監督式演算法，藉此確保攻擊的攔截。
+隨後在決策層，本架構導入提示詞聚合器，動態整合網路流、多威脅偵測模型的預測結
+果與相關背景資訊，透過此機制將大型語言模型作為決策者，通過其預訓練知識進行動
+態的修正威脅偵測模組預測結果。在 CIC-IDS2017 資料集的實驗結果證實，本分層式架
+構設計不僅有效提升整體的 F1-Score 綜合效能，更能針對資安事件自動產出警報原因解
+釋與優異的準確度，為實務部署時的警報疲勞難題提供高度可行性的方案。
+
+
+關鍵詞：異常偵測系統、威脅偵測模組、分層式偵測架構、資安事件回應、大型語言
+模型、網路入侵偵測系統
+
+
+
+
+*
+    通訊作者 (Corresponding author)
+
+                                         46
+                                                                   Communications_of_the_CCISA
+            Regular Paper
+                                                                      Vol._32__No._2__May_2026
+
+
+
+
+    A Hierarchical LLM-Integrated Network Anomaly Detection
+                    Systems with Explainability
+
+ WEI-LIAN KE 1*, SHENG-YU CHEN 2, MENG-HUNG TSAI 3, HSIU-CHUAN HUANG 4
+1, 2, 3, 4
+           Information & Communications Security Laboratory, Chunghwa Telecom Laboratories
+                      1
+                        ko2964845643@cht.com.tw、2 m10141@cht.com.tw、
+                             3
+                               mht@cht.com.tw、4 pattyh@cht.com.tw
+
+Abstract
+     As cyberattack techniques become increasingly sophisticated, network intrusion detection
+systems based on machine learning or deep learning can significantly improve threat detection
+rates. However, their practical deployment is constrained by a lack of decision interpretability,
+making it difficult for cybersecurity analysts to verify the authenticity of alerts and
+consequently leading to severe alert fatigue. To comprehensively address these limitations, this
+study proposes an anomaly detection system that integrates large language models with a
+hierarchical design. In the threat detection module, the proposed system combines a fine-tuned
+T5Gemma2 supervised classifier with the Isolation Forest unsupervised algorithm to ensure
+effective attack interception. Subsequently, at the decision layer, the proposed architecture
+incorporates a prompt aggregator that dynamically integrates network flows, prediction results
+from multiple threat detection models, and relevant contextual information. Through this
+mechanism, the large language model serves as a decision maker and dynamically revises the
+prediction results of the threat detection module based on its pretrained knowledge.
+Experimental results on the CIC-IDS2017 dataset demonstrate that the proposed hierarchical
+architecture not only effectively improves the overall F1-score, but also automatically generates
+explanatory reasons for cybersecurity alerts with excellent accuracy. Therefore, the proposed
+approach provides a highly feasible solution to the problem of alert fatigue in practical
+deployment scenarios.
+
+
+Keywords: anomaly detection system, threat detection module, hierarchical detection
+architecture, cybersecurity incident response, large language model (LLM), network
+intrusion detection system (NIDS)
+
+
+
+
+                                               47
+                                        Communications_of_the_CCISA
+       Regular Paper
+                                          Vol._32__No._2__May_2026
+
+
+
+
+壹、介紹
+
+   隨著電腦網路規模的指數級增長與雲端運算等數位基礎設施的蓬勃發展，顯著擴大
+了惡意攻擊者的攻擊面，使得網路入侵偵測系統 (Network Intrusion Detection Systems,
+NIDS) 成為保護關鍵基礎設施的關鍵防線。然而傳統的 NIDS 技術在應對現代高複雜度
+威脅時面臨著根本性的困境。傳統架構主要分為兩大方面：基於特徵碼與基於行為統計
+的偵測方法。特徵碼偵測雖然具備極高的準確率與執行效率，但高度依賴已知規則庫，
+完全無法防禦未知的攻擊 [1]。另一方面，行為統計方法雖具備偵測未知攻擊的潛力，
+但在高度動態的真實企業網路環境中，往往伴隨著極高的誤報率 [2]。海量的無效警報
+會導致資安分析師陷入嚴重的警報疲勞，不僅無謂地消耗大量運算與人力資源，更可能
+導致真正的致命威脅被淹沒在雜訊之中而被忽視。
+  為了緩解傳統方法的侷限，近年研究開始大量導入了機器學習與深度學習技術，期
+望透過資料驅動的模型自動識別複雜的惡意行為。儘管這些模型在多項基準測試中取得
+了極佳的準確率，但其在實務部署上卻遭遇了缺乏決策過程的技術瓶頸。當神經網路模
+型發出異常警報時，通常只能輸出一個機率數值，卻無法提供清晰的邏輯推導過程或特
+徵關聯，這種缺乏可解釋性的問題會導致資安分析師需要大量的時間進行排查 [6]。近
+年來，隨著生成式人工智慧的成熟，部分研究嘗試直接應用大型語言模型 (Large
+Language Model, LLM) 來處理網路流 (Network Flows) 分類，然而大型語言模型龐大的
+運算需求導致極高的計算開銷與推論延遲，完全無法負荷即時流量處理的需求。此外，
+語言模型本質上存在幻覺 (Hallucination) 風險，若直接用於阻斷流量極易因誤判而導致
+使用者不便，因此大型語言模型並不適合做為獨立的網路流分類器，相反地其最具價值
+的應用場景應是作為入侵偵測系統的輔助代理，發揮卓越的自然語言理解能力，專注於
+網路流量的決策解釋與脈絡分析，藉此有效減緩資安分析師龐大的工作量 [5]。
+  為回應上述挑戰，本研究提出了一個基於大型語言模型與分層式設計的異常偵測系
+統。為兼顧即時處理效能與威脅偵測能力，本系統在第一層採用了雙模型偵測機制，利
+用經過監督式微調的 T5Gemma2 大型語言模型精準偵測已知攻擊，同時並行部署非監
+督式的孤立森林 (Isolation Forest, IF) 演算法捕捉未知異常，從而確保整體系統的高召
+回率與低漏報率。在決策層，本研究設計了提示詞聚合器 (Prompt Aggregator)，將模型
+的預測結果、原始網路流特徵進行聚合，並交由大型語言模型進行最終的決策並給出決
+策依據。
+
+
+貳、背景與相關研究
+
+  本章將探討大型語言模型在異常偵測領域的相關研究，並且進一步闡述大型語言模
+型在異常偵測系統所帶來的潛力與實際效用。
+
+
+
+                            48
+                                                 Communications_of_the_CCISA
+         Regular Paper
+                                                   Vol._32__No._2__May_2026
+
+
+
+
+2.1 背景
+
+
+    近年來大型語言模型在自然語言處理領域取得了突破性的進展，許多研究開始嘗試
+將其引入網路安全與入侵偵測領域，然而直接將主流的大型語言模型應用於網路流的分
+類任務上，面臨著嚴峻的挑戰。Houssel 等人針對 Llama3 與 GPT-4 模型在網路流分類任
+務 上 的 表 現 進 行 了 深 入 評 估 [5] 。 研 究 結 果 顯 示 即 便 導 入 Odds Ratio Preference
+Optimisation (ORPO) 和 Kahneman-Tversky Optimisation (KTO) 等微調技術，在純解碼
+器 (Decoder-only) 架構的語言模型上進行精確的攻擊偵測依然力不從心，其準確率與召
+回率不僅遠低於傳統的機器學習模型，更伴隨著極高的運算延遲與產生幻覺的風險，同
+時在面對即時流量偵測的需求，大型語言模型也無法滿足。該研究的結論指出，大型語
+言模型並不適合做為獨立的惡意流量分類器，而是更具潛力作為輔助代理，專注於提供
+解釋並協助威脅回應。
+    儘管常規的大型語言模型在網路流分類上表現不佳，但透過適當的架構選擇與微調
+任務設計，語言模型依然能在入侵偵測中發揮強大效能。Gutiérrez-Galeano 等人採用編
+碼器-解碼器 (Encoder-Decoder) 架構的大型語言模型 T5 能夠有效克服上述分類瓶頸
+[3]。該研究透過將網路流轉換為文本序列，並利用序列到序列的學習範式進行微調，成
+功讓大型語言模型在架構中學習特徵與攻擊類別間的映射關係。實驗證明 T5 這類特定
+架構的大型語言模型在 CIC-IDS2017 等基準資料集上達到了近乎完美的分類準確率，這
+為本研究在威脅偵測模組中採用具編碼器的大型語言模型奠定了堅實的理論基礎。
+  在解決大型語言模型不適合直接處理高頻流量的痛點後，如何消除傳統人工智慧模
+型在資安實務上的缺乏決策過程特性，成為了另一個關鍵的學術焦點。Panagiotou 等人
+的研究充分展示了語言模型在資安警報解釋上的卓越潛力 [4]。該框架將威脅偵測與警
+報解釋兩大任務進行分層：首先利用傳統機器學習模型進行高效的異常偵測，接著將網
+路流與模型的預測結果輸入至大型語言模型中，生成自然語言的資安警報解釋報告。然
+而此類現有研究多半僅將大型語言模型用在傳統分類器做出絕對判定後，才交由語言模
+型進行事後的結論解釋。這種作法忽略了語言模型本身強大的邏輯推演能力，並且未進
+一步排解多模型間的預測分歧，以及在產生誤判時進行動態的決策修正。
+  綜合上述文獻的啟發，本研究在威脅偵測模組中採用了 Google DeepMind 最新發布
+的 T5Gemma2 模型 [8]。該模型結合了 T5 模型的編碼器 (Encoder) 與 Gemma 2 模型的
+解碼器 (Decoder)。T5 編碼器具備強大的雙向上下文理解能力，而 Gemma 2 解碼器則
+提供了當前最先進的生成與推理能力。T5Gemma2 的此種混合架構完美契合了序列到序
+列的分類任務需求，使其能夠在處理複雜網路數值特徵時展現出卓越的辨識精準度，成
+為本研究分層式異常偵測系統中不可或缺的核心基石。
+
+
+參、系統設計與架構
+
+
+                                  49
+                                                                             Communications_of_the_CCISA
+              Regular Paper
+                                                                               Vol._32__No._2__May_2026
+
+
+
+
+  本章將說明本研究所提出之端到端異常偵測系統的整體設計理念與系統架構。整體
+架構採用分層式設計，結合威脅偵測方法、IP 資訊查詢、大型語言模型決策解釋模組，
+並依序說明各模組之功能與資料流，作為後續實驗之基礎。
+
+
+3.1 系統架構
+
+
+  本研究使用設計架構採分層式架構，整合多模組偵測及資訊，以評估網路環境中異
+常行為，整體設計強調以大型語言模型為核心的異常偵測系統，整合偵測方法並修正判
+斷及解釋，可支援實務部署場景下之網路流異常偵測場景。
+    圖一顯示整體異常偵測的系統架構，可以明確劃分為四大核心階段：首先是資料前
+處理與特徵工程 (Data Preprocessing and Feature Engineering)，負責將輸入的網路流
+(Network flows) 數值特徵進行深度清洗、降維與語意化轉換，其次為威脅偵測模組
+(Threat Detection Module)，核心設計理念在於建構一個具備互補特性的威脅偵測機制，
+並行捕捉已知與未知異常，第三階段包含網路流資訊提取與提示詞聚合器，負責提取網
+路流中相關 IP 資訊並通過提示詞聚合器統整兩大模組資訊，最終階段則是基於大型語
+言模型的決策層。此分層架構不僅具備處理龐大網路流量的高吞吐潛力，更能輸出具備
+可信的警報判斷依據。
+                           Threat Detection Module
+                                   Fine-tuned
+                               T5Gemma2 classifier
+
+                                  Isolation Forest
+                              anomaly detection model
+
+
+ Data Preprocessing and
+  Feature Engineering
+                                                         Prompt Aggregator     LLM            Result
+     Network Flows
+
+
+
+                          Network Flows Information
+
+                               Whois IP information
+
+
+
+
+                                           圖一：系統架構圖
+
+3.2 資料前處理與特徵工程
+
+
+   本系統採用 CIC-IDS2017 開源資料集作為訓練、驗證及測試資料，原始資料雖已提
+取 80 種網路流特徵，但仍包含大量雜訊與極端的類別不平衡問題。因此針對原始資料
+集中因運算溢位或遺失所產生的無效數值，本研究進行了全面剔除以維持資料的純淨度。
+此外為避免模型在訓練過程中對網路環境產生過度擬合 (Overfitting)，本研究在訓練階
+段移除了具備高度識別性的環境特徵，即網路流中的五元組 (Five-tuple) 特徵，但在最
+
+                                                        50
+                                         Communications_of_the_CCISA
+       Regular Paper
+                                           Vol._32__No._2__May_2026
+
+
+
+
+後聚合與決策解釋階段仍會保留，旨在迫使模型專注於學習網路流量的本質行為模式，
+而非單純記憶特定的攻擊來源節點。
+  在特徵降維方面，本研究執行了零變異數過濾 (Zero-variance Filter) 以剔除雜訊等
+冗餘特徵，並進一步計算特徵間的皮爾森相關係數 (Pearson Correlation Coefficient) 矩
+陣。透過將相關性閾值設定為 0.95，用於減少高度線性相關特徵。經過上述降維工程，
+特徵維度大幅精簡至 45 維，消除了多重線性特徵對模型造成的干擾，也顯著提升了資
+料的處理效率。
+  最後，由於真實網路環境中的正常流量往往佔據絕大多數，本研究對多數類別採取
+了隨機欠採樣策略 (Random Undersampling)，大幅縮減正常流量的樣本，同時完整保留
+其餘 14 種攻擊類別的樣本。
+
+
+3.3 威脅偵測模組
+
+
+    本模組藉由結合監督式學習 (Supervised Learning) 與非監督式學習 (Unsupervised
+Learning) 兩種截然不同的機器學習面向，以全面提升系統的防禦廣度與深度。本研究採
+用了經過監督式微調 (Supervised Fine-tuning) 的 T5Gemma2 語言模型作為多類別分類
+器，以精準攔截已知的網路攻擊型態，同時並行部署孤立森林演算法作為異常偵測器，
+藉此彌補單一監督式模型難以應對未知威脅的先天限制。
+  在 T5Gemma2 監督式微調方面，本研究參考 [3] 的微調方法，該文獻證實了將網
+路流統計數據轉化為文本序列，並利用 Encoder-Decoder 架構的語言模型進行分類的有
+效性。基於此研究，本研究選用具備更強大注意力機制與上下文理解能力的 T5Gemma2
+模型進行監督式微調。在模型的訓練階段，系統將網路流的數值特徵通過管道符號串聯，
+作為模型的輸入序列，並將對應的 15 種流量類別標籤作為目標生成序列。透過序列到
+序列學習任務微調，T5Gemma2 能夠在深層的神經網路架構中，學習不同網路數值特徵
+與特定攻擊類別之間的映射關係。
+  另一方面，為建構具備更加全面的威脅偵測能力，本模組引入了基於非監督式學習
+的孤立森林演算法。孤立森林的訓練過程僅依賴資料集中的正常流量樣本來建立行為基
+準線。該演算法透過隨機選擇特徵維度，將資料點劃分至孤立的子空間中，藉此建構出
+多棵隔離樹。在實際的推論階段，孤立森林會根據資料點被孤立所需的路徑長度計算每
+筆網路流的異常分數。當輸入流量的特徵顯著偏離訓練所得的正常基準線時，演算法便
+會賦予其較高的異常權重，藉此敏銳且有效地捕捉 T5Gemma2 分類器可能漏報的未知
+威脅行為。
+
+
+3.4 網路流資訊提取與提示詞聚合器
+
+   在取得威脅偵測模組的預測結果後，系統需將特徵與預測標籤轉化為大型語言模型
+
+                             51
+                                    Communications_of_the_CCISA
+      Regular Paper
+                                      Vol._32__No._2__May_2026
+
+
+
+
+可理解的上下文資訊。為此本系統設計了提示詞聚合器作為機器學習模型與語言模型之
+間的樞紐。該聚合器負責動態整合三大維度的資訊：首先是原始的網路流特徵，作為判
+斷的證據，其次為網路流資訊提取，系統會針對網路流量中雙向的 IP 位址觸發 WHOIS
+查詢，獲取包含網域註冊資訊與網際網路服務供應商 (ISP) 等背景脈絡，最後則是前一
+階段經微調後的 T5Gemma2 的多類別預測標籤以及孤立森林所輸出的預測結果。透過
+標準化的封裝程序，將上述多源資料進行整合，並結合預先定義的資安判斷守則，自動
+生成具備高度上下文邏輯的系統提示詞 (Prompt)，為後續的深度推理建構出完整的知識。
+
+
+3.5 大型語言模型決策與解釋
+
+
+  在接收到聚合完備的上下文提示詞後，系統便交由大型語言模型進行最終的決策與
+邏輯推演。本研究採用 OpenAI 釋出的開放權重推理模型 gpt-oss-20b，該模型憑藉其龐
+大的預訓練知識與強大的思路鏈 (Chain-of-Thought) 推理能力，能夠對提示詞中的多源
+異質資訊進行交叉比對。語言模型會審視當前的網路流數值是否符合的攻擊行為輪廓，
+並結合 WHOIS 所提供的 IP 背景資訊進行綜合性的風險評估。此階段的語言模型不再
+是單純的分類器，而是扮演了資安分析大腦的角色，負責深度解析雙模型可能產生的預
+測分歧。此項設計徹底突破了傳統深度學習防禦系統缺乏決策過程的缺陷，使資安人員
+能夠直接閱讀並驗證系統的決策邏輯，進而大幅縮短安全事件響應 (Incident Response)
+的處理週期。
+
+
+肆、實驗與驗證
+
+  本章主要呈現本研究提出之異常偵測系統的實驗設計與效能驗證結果。透過開源網
+路流量資料集與評估指標檢視整體架構在網路入侵偵測任務上的表現，進一步討論本研
+究架構在面對複雜網路攻擊時的可行性。
+
+
+4.1 實驗與環境配置
+
+
+   在系統實作與運行環境方面，本研究的系統部署與所有實驗皆於運算平台上進行。
+該平台配置了 32 GB 的系統主記憶體 (RAM)，並透過資源分配技術配置了四分之一張
+NVIDIA H200 核心繪圖處理器 (GPU)，使其具備等同於 32 GB 的視訊記憶體 (VRAM)。
+此硬體規格的建置不僅確保了多模組並行推論時的系統穩定性，亦滿足了大型語言模型
+在處理龐大上下文提示詞與分析時的運算效能門檻。
+   本實驗採用 CIC-IDS2017 資料集，該資料集由加拿大網路安全研究所開發，為目前
+學界評估入侵偵測系統最具指標性的基準之一。該資料集透過 B-Profile 系統建構了高度
+擬真的正常背景行為，並全面收錄了阻斷服務攻擊 (DoS/DDoS)、暴力破解以及網站攻
+
+                         52
+                                  Communications_of_the_CCISA
+      Regular Paper
+                                    Vol._32__No._2__May_2026
+
+
+
+
+擊等多種現代主流網路威脅，利用 CICFlowMeter 工具，從原始的網路封包擷取檔 (PCAP)
+中自動計算並萃取出超過 80 種不同的網路流特徵，並為每一筆網路流提供了精確的資
+料標籤。該資料集兼具高擬真背景雜訊、攻擊類別以及高維度特徵的設計，能真實的反
+映當代複雜網路環境的樣貌，並且滿足模型的訓練和驗證的需求 [7]。
+
+
+4.2 大型語言模型決策與提示詞工程
+
+
+  本節將詳細說明在實驗階段，系統如何透過提示詞工程 (Prompt Engineering) 引導
+大型語言模型進行異常流量分析與決策。在大型語言模型的應用中，為確保決策過程具
+備高度的專業性與可解釋性，本研究將提示詞嚴格劃分為使用者提示詞 (User Prompt)
+與系統提示詞 (System Prompt) 兩大核心區塊。
+  圖二顯示使用者提示詞扮演了關鍵的資料封裝角色。聚合器會將原始的網路流特徵
+轉換為標準的 Key-Value 文本格式，以此作為判斷的證據。同時系統會將威脅偵測模組
+的輸出結果包含經過微調後的 T5Gemma2 的多類別預測與孤立森林的預測結果，以及
+針對該網路流的雙向 IP 位址即時擷取 WHOIS IP 資訊，嵌入至使用者提示詞的上下文
+脈絡中。透過此一高度結構化的提示詞設計，大型語言模型得以在具備充足證據與網路
+流資訊提取的條件下，執行如同人類資安專家般的綜合研判，進而有效的修正威脅偵測
+模組可能產生的誤判。
+
+
+
+
+                        53
+                                Communications_of_the_CCISA
+    Regular Paper
+                                  Vol._32__No._2__May_2026
+
+
+
+
+                    圖二：使用者提示詞
+
+
+  圖三展示完整的系統提示詞，其中顯示本研究賦予大型語言模型網路入侵偵測專家
+的角色設定，明確規範其任務邊界與輸出格式，更在提示詞中內建了完整的原始網路流
+特徵解釋，並標示各項特徵所對應的數值單位。為確保模型能精準運用這些知識進行分
+析，本研究強制要求模型在給出最終的分類判定之前，必須先針對輸入的網路流特徵、
+威脅偵測模組的預測分歧點，以及網路流資訊進行逐步的交叉驗證與分析。此設計結合
+特徵定義，有效降低了模型因對數值單位理解錯誤或直接猜測標籤所可能產生的幻覺險，
+進而確保其輸出的決策解釋報告具備嚴謹的因果關係與邏輯一致性。
+
+
+                        54
+                                        Communications_of_the_CCISA
+       Regular Paper
+                                          Vol._32__No._2__May_2026
+
+
+
+
+                       圖三：系統提示詞
+
+4.3 系統評估
+
+
+     本小節將評估威脅偵測模組中經微調後的 T5Gemma2 模型與孤立森林方法的個別
+表現，更驗證了大型語言模型進行綜合決策後的最終防禦成效與系統延遲。
+     表一顯示系統在威脅偵測模組的監督式分類任務中的效能，經過微調的 T5Gemma2
+模型展現了極為優異的分類精準度。實驗數據顯示，經過微調後的 T5Gemma2 達到了
+99.22%的整體準確率 (Accuracy) 與 90.06%的精確率 (Precision)。這意味著該模型在面
+對已知的網路攻擊型態時，具備極高的鑑別度，當其發出攻擊警報時，具有極高的可信
+度。然而其召回率 (Recall) 僅為 76.64%，顯示單一監督式模型在面對特徵空間分佈較
+
+
+                            55
+                                                       Communications_of_the_CCISA
+           Regular Paper
+                                                         Vol._32__No._2__May_2026
+
+
+
+
+為模糊或具備變異特徵的攻擊流量時，仍存在一定程度的漏報風險。
+
+
+                            表一: 各階段模型偵測效能評估比較
+模型                 Accuracy     Precision     Recall             F1-Score
+T5Gemma2           0.9922       0.9006        0.7664             0.8087
+Isolation Forest   0.8748       0.8135        0.8862             0.8483
+大型語言模型             0.8915       0.8931        0.8239             0.8571
+
+
+    為緩解監督式模型的漏報缺陷，並行部署的非監督式孤立森林演算法發揮了關鍵
+的互補作用。孤立森林在測試集中取得了 88.62%的召回率，成功捕捉了大量經過微調
+後的 T5Gemma2 所遺漏的異常流量案例。儘管因其對變異流量的高度敏感性，導致精
+確率略降至 81.35% (即存在較高的誤報率)，但其高召回率的特性勝任了未知威脅攔截
+方法。另外，兩者的推論效率極高，如表二所示處理單筆網路流特徵的平均時間僅需
+約 10.5 毫秒，完全具備應對大規模即時網路流量的吞吐潛力。
+
+
+                             表二: 系統效能與評估結果摘要
+                                 整體效率評估
+     總樣本數 (Total samples)                                            103,953
+     總耗時 (Elapsed time)                                          70,819.27 s
+     吞吐量 (Throughput)                                         1.47 samples/s
+                                各階段效率評估
+     階段一 (T5Gemma2 + IF) 平均耗時                               10.53 ms/sample
+     階段二 (大型語言模型) 平均耗時                                     670.73 ms/sample
+     整體平均耗時 (Total Average)                               681.26 ms/sample
+
+
+  在取得威脅偵測模組的預測結果後，系統將預測結果與提示詞交由大型語言模型進
+行最終研判。實驗結果證明，大型語言模型的邏輯推理能力成功融合了兩個不同模型的
+優勢，在最終決策上達成了最佳的綜合效能。在經過大型語言模型決策校正後，系統整
+體的召回率達到了 82.39%，有效修正了經過微調後的 T5Gemma2 的漏報問題，同時精
+確率達到 89.31%，成功過濾了孤立森林所產生的過度誤報。最終整合大型語言模型之系
+統取得了 85.71%的 F1-Score，顯著優於單獨運行經過微調後的 T5Gemma2 與孤立森林。
+表二顯示整體系統延遲，由於大型語言模型需進行複雜的思考鏈推理，單筆樣本的平均
+處理時間約為 670 毫秒。此時間成本的增加，換取了系統在 F1-Score 上的突破與具備高
+度可解釋性的資安分析報告。
+
+4.4 案例分析
+
+                                         56
+                                   Communications_of_the_CCISA
+     Regular Paper
+                                       Vol._32__No._2__May_2026
+
+
+
+
+  本小節將實際探討異常偵測系統因為大型語言模型的推論案例。
+  圖四展示大型語言模型成功修正誤報之案例。其中 T5Gemma2 分類器將此流量誤
+判為殭屍網路 (Botnet)，而孤立森林演算法則給出正常流量的判斷，然而在最終決策階
+段，大型語言模型發揮了綜合判斷的優勢，成功推翻了 T5Gemma2 分類器的誤報。深
+入分析其決策過程可以發現，大型語言模型透過 WHOIS 資訊與特徵交叉比對，確認目
+的端為合法 Google 伺服器，且該流量缺乏典型殭屍網路應具備的高頻率、大流量或掃
+描等關鍵特徵。此案例凸顯了大型語言模型能透過邏輯推理，有效彌補威脅偵測模型的
+判斷盲點。
+
+
+
+
+                     圖四：異常偵測系統正確判斷案例
+
+
+   圖五展示一筆正常網路流被誤判為異常的案例，其中威脅偵測模組的 T5Gemma2 分
+類器與孤立森林演算法皆正確判斷此流量為正常，然而大型語言模型在最終決策階段，
+卻推翻了威脅偵測模組的共識。深入分析其決策過程可以發現，大型語言模型過度放大
+了 WHOIS 資訊中來源為 Amazon 的潛在風險，並將極短的封包長度與間隔強行與
+「NULL/ACK scan」等惡意行為產生連結，進而產生了看似邏輯嚴密但偏離事實的推論
+幻覺。此案例充分凸顯了依賴語言模型進行綜合決策時的侷限性。為緩解此類因模型幻
+
+                            57
+                                        Communications_of_the_CCISA
+       Regular Paper
+                                          Vol._32__No._2__May_2026
+
+
+
+
+覺而引發的錯誤判斷，在實務部署策略上，可透過僅將威脅偵測模組產生判斷分歧或判
+斷為高風險的網路流導向大型語言模型進行深度分析，藉此有效提高整體系統的運算效
+能與決策精準度。未來也規劃導入檢索增強生成 (Retrieval-Augmented Generation, RAG)
+技術，透過引入外部的威脅情資，進一步限縮大型語言模型的推論邊界。
+
+
+
+
+                       圖五：異常偵測系統錯誤判斷案例
+
+
+伍、結論與未來工作
+
+  本研究針對現有網路入侵偵測系統在未知威脅適應性與決策可解釋性上的雙重挑
+戰，提出並實作了一套端到端之分層式異常偵測系統。透過整合 T5Gemma2 分類器與非
+監督式的孤立森林演算法，系統達成了高精準度與高召回率的雙重優勢。本研究引入大
+型語言模型作為資安決策大腦，結合提示詞聚合器融合網路流、模型預測結果與網路流
+WHOIS 資訊。實驗結果證實，此架構不僅有效提升了整體的 F1-Score，更徹底打破了
+傳統深度學習模型的缺乏決策過程的限制，能為資安維運人員提供具備高度可讀性的異
+常分析報告，大幅縮短了安全事件的響應週期。
+  為緩解大型語言模型的幻覺問題並賦予系統動態學習的能力，本研究未來的核心擴
+展方向將著重於導入檢索增強生成技術用於建立長期記憶 (Long-term Memory) 機制。
+透過 RAG 架構的輔助，系統將不再單純依賴語言模型內部的靜態權重進行推論，而是
+能在每次決策前，動態地從外部受信任的資安知識庫中檢索最具關聯性的威脅情報與歷
+史決策軌跡。
+
+
+                              58
+                                                                 Communications_of_the_CCISA
+            Regular Paper
+                                                                    Vol._32__No._2__May_2026
+
+
+
+
+    另外，考量到現代網路攻擊往往具備高度的結構與階段性，傳統基於純文本或純向
+量相似度的 RAG 技術在面對複雜的多節點關聯查詢時，往往難以提取出宏觀的脈絡。
+為此本研究計畫整合 Microsoft 所開源的圖檢索增強生成 (GraphRAG) 技術框架作為進
+階的解決方案。有別於傳統的向量檢索，GraphRAG 能夠將散落的威脅情資與龐大的歷
+史流量日誌，建構為具備實體 (Entity) 與關聯 (Relationship) 的知識圖譜 (Knowledge
+Graph)。當系統面臨潛在的進階持續性威脅 (Advanced Persistent Threat, APT) 時，
+GraphRAG 能夠透過圖結構追蹤惡意 IP 位址、受感染主機與異常通訊埠之間的多層級
+(Multi-hop) 網路連線關聯。此一先進技術將賦予大型語言模型具備全局感知的推理能力，
+使其不僅能針對單一獨立的網路流進行解釋，更能從宏觀的網路拓樸視角進行決策。
+
+
+參考文獻
+
+[1] F. M. Anis, M. Alabdullatif, S. Aljbli, and M. Hammoudeh. “A survey on the applications
+    of deep learningin network intrusion detection systems to enhancenetwork security.” IEEE
+    Access, vol. 13, pp.185357–185373, 2025.
+[2] M. Boutassetta, A. Makhlouf, N. Messaoudi,A. Benmachiche, and I. Boutabia. “Hybrid
+    ids usingsignature-based and anomaly-based detection.” arXiv preprint arXiv:2601.11998,
+    2026.
+[3] L. Gutiérrez-Galeano, J.-J. Domínguez-Jiménez,J. Schäfer, and I. Medina-Bulo. “Llm-
+    based cyberattackdetection using network flow statistics. ” AppliedSciences, vol. 15 (12),
+    2025.
+[4] P. R. Houssel, S. Layeghy, P. Singh, and M. Portmann. “ex-nids: A framework for
+    explainable networkintrusion detection leveraging large languagemodels.” Computers and
+    Electrical Engineering, vol. 129, pp.110826, 2026.
+[5] P. R. B. Houssel, P. Singh, S. Layeghy, and M. Portmann. “Towards explainable network
+    intrusion detectionusing large language models.” In 2024IEEE/ACM International
+    Conference on Big DataComputing, Applications and Technologies (BDCAT), pp. 67–72,
+    2024.
+[6] M. Khayat, E. Barka, M. Adel Serhani, F. Sallabi,K. Shuaib, and H. M. Khater.
+    “Empowering securityoperation center with artificial intelligence andmachine learning—
+    a systematic literature review.” IEEE Access, vol. 13, pp.19162–19197, 2025.
+[7] I. Sharafaldin, A. H. Lashkari, and A. A. Ghorbani. “Toward generating a new intrusion
+    detectiondataset and intrusion traffic characterization.” InProceedings of the 4th
+    International Conference onInformation Systems Security and Privacy - Volume1:
+    ICISSP,, pp.108–116. INSTICC, SciTePress, 2018.
+[8] B. Zhang, P. Suganthan, G. Liu, I. Philippov,S. Dua, B. Hora, K. Black, G. Martins, O.
+
+                                             59
+                                                        Communications_of_the_CCISA
+      Regular Paper
+                                                          Vol._32__No._2__May_2026
+
+
+
+
+Sanseviero,S. Pathak, C. Hardin, F. Visin, J. Zhang,K. Kenealy, Q. Yin, X. Song, O.
+Lacombe,A. Joulin, T. Warkentin, and A. Roberts. “T5gemma2: Seeing, reading, and
+understanding longer, ” 2025.
+
+
+
+
+                                      60
+

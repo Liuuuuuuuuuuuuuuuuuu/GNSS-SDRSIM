@@ -151,10 +151,11 @@ static void load_ca_once(void)
     ca_ready = 1;
 }
 
-void channel_set_time(channel_t *c,double rho)
+static void channel_apply_time(channel_t *c,double rho,double rx_bdt_seconds,
+                               int set_code_phase)
 {
     /* Satellite signal left earlier by propagation delay. */
-    double tx_time = g_t_tx - rho/CLIGHT; /* seconds since BDT epoch */
+    double tx_time = rx_bdt_seconds - rho/CLIGHT; /* seconds since BDT epoch */
     int    week_tx = 0;
     double sow_tx  = 0.0;
 
@@ -170,17 +171,19 @@ void channel_set_time(channel_t *c,double rho)
     /* Compute sub-ms fractional offset to align PRN/NH/data boundaries. */
     double sow_ms  = sow_tx * 1000.0;
     double frac_ms = sow_ms - floor(sow_ms);
-    c->code_phase  = frac_ms * CODE_LEN;  /* 1 ms = 2046 chips */
+    if(set_code_phase)
+        c->code_phase = frac_ms * CODE_LEN;  /* 1 ms = 2046 chips */
 
     /* Navigation subframe alignment (6 s). */
     double sf_start = floor(sow_tx/6.0)*6.0;
-    if(sf_start != c->nav_sf_start){
+    if(sf_start != c->nav_sf_start || week_tx != c->nav_week){
         c->sf_id = ((int)(sf_start/6.0))%5 + 1;  /* 1..5 */
         if (c->is_gps)
             get_subframe_bits_gps(c->prn,c->sf_id,week_tx,sf_start,6.0,c->nav_bits);
         else
             get_subframe_bits(c->prn,c->sf_id,week_tx,sf_start,6.0,c->nav_bits);
         c->nav_sf_start = sf_start;
+        c->nav_week = week_tx;
     } else {
         c->sf_id = ((int)(sf_start/6.0))%5 + 1;  /* 1..5 */
     }
@@ -192,11 +195,26 @@ void channel_set_time(channel_t *c,double rho)
 
     if(ms == 0 && frac_ms < 1e-9){
         /* At subframe boundary, force perfect alignment of PRN/NH/NAV. */
-        c->code_phase = 0.0;
+        if(set_code_phase)
+            c->code_phase = 0.0;
         c->ms_count   = 0;
         c->bit_ptr    = 0;
     }
 
+}
+
+void channel_set_time(channel_t *c,double rho)
+{
+    channel_apply_time(c, rho, g_t_tx, 1);
+    c->pseudorange = rho;
+    c->pseudorange_rate = 0.0;
+}
+
+void channel_sync_navigation(channel_t *c,double rho,double rx_bdt_seconds)
+{
+    /* Keep the continuously generated code phase, but derive NAV/TOW indices
+       from the absolute per-channel transmit time on every millisecond. */
+    channel_apply_time(c, rho, rx_bdt_seconds, 0);
 }
 
 void channel_reset(channel_t *c,int prn,double rho,int is_gps){

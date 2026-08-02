@@ -36,6 +36,23 @@
 [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)。不同 CUDA Toolkit 所能編譯的 GPU
 architecture 會不同，Makefile 會依 `nvcc --list-gpu-code` 自動選擇。
 
+### BNC 星曆資料前置條件
+
+本專案使用 [BKG Ntrip Client (BNC)](https://igs.bkg.bund.de/ntrip/bnc)
+自動取得 RINEX 廣播星曆；星曆檔不包含在 Git repository 內。建置執行
+環境前，請先：
+
+1. 準備可連線資料源的 BNC 帳號或存取憑證；
+2. 從上述官方頁面安裝並設定 BNC 本地程式；
+3. 使用 caster `products.igs-ip.net`、port `443`、mountpoint `BCEP00BKG0`；
+4. 以每小時產生一份的 RINEX 4 廣播星曆為主；
+5. 將本專案根目錄下的 `BRDM/` 指定為 BNC 輸出目錄；
+6. 確認執行 GNSS-SDRSIM 的使用者對 `BRDM/` 及其中的 RINEX 檔案具有讀取權限。
+
+帳號、密碼、token、掛載設定及下載的星曆資料均屬本機資料，不得提交至版本
+控制。詳細環境檢查及目錄規範請見
+[docs/ENVIRONMENT.md](docs/ENVIRONMENT.md#bnc-星曆資料與-brdm-掛載)。
+
 ## 安裝相依套件
 
 Ubuntu：
@@ -138,6 +155,8 @@ set +a
 make test-path-model
 make test-rid-runtime
 make test-global-state
+make test-iq-recorder
+make test-rf-mode-utils
 make test-sanitize
 make source-check
 bash scripts/tests/run_verification_tests.sh auto
@@ -147,6 +166,35 @@ bash scripts/tests/checks/check_usrp_ready.sh
 
 自動測試不會取代 USRP、Remote ID adapter、GPU 世代、RF containment 與法規
 驗收。手動檢查清單會在 verification script 結束時列出。
+
+## IQ 基頻備份
+
+IQ 備份預設關閉。啟用後，每次 START 到 STOP（或程式結束）會把同一次工作階段
+產生的全部基頻訊號寫入 `iq_recordings/`，並建立同名 JSON metadata。即使 USRP
+未連線或初始化失敗，檔案錄製仍可獨立運作。
+
+```bash
+./gnss-sim --record-iq
+
+# 或使用環境變數，並把大型檔案改存到其他磁碟
+GNSS_IQ_RECORD=1 \
+GNSS_IQ_RECORD_DIR=/path/to/large/disk/gnss-iq \
+./gnss-sim
+```
+
+待命期間也可先輸入 `--record-iq` 或 `--no-record-iq`，再按 START。檔案是
+headerless interleaved I/Q：
+
+- GUI 選擇 `BYTE` 時寫成 signed 8-bit `sc8`，轉換規則與 UHD 串流一致；
+- GUI 選擇 `SHORT` 時寫成 signed 16-bit little-endian `sc16_le`。
+
+metadata 包含格式、取樣率、中心頻率、星系模式、樣本數、時間、座標、seed 與
+RINEX 路徑。20.8 Msps 混合模式約需要 41.6 MB/s（SC8）或 83.2 MB/s（SC16）的
+持續寫入頻寬，長時間錄製前應先確認磁碟容量與速度。
+
+取樣率保留使用者設定值，不再強制調整為 2.6 MHz 的整數倍；例如設定
+25 MHz 時，CUDA、UHD 與 IQ metadata 均使用 25 MHz。僅在低於模式門檻時提升至
+GPS 2.6 MHz、BDS 5.2 MHz 或 GPS+BDS 20.8 MHz。
 
 ## 專案結構
 
@@ -159,6 +207,8 @@ src/runtime/     UHD、GNSS RX、Remote ID runtime
 src/bridges/     Wi-Fi/BLE Remote ID bridges
 gui/             Qt GUI、地圖、路徑與控制元件
 include/         C/C++ public headers
+BRDM/            BNC 自動輸出的 RINEX 4 每小時廣播星曆（不納入版本控制）
+iq_recordings/   單次 START-to-STOP IQ `.bin` 與 metadata（內容不納入版本控制）
 cuda/            GPU architecture build rules
 scripts/         build、install、package、tests 與 launcher
 ```

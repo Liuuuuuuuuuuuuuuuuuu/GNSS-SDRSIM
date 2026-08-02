@@ -26,16 +26,20 @@ typedef struct {
     double  code_rate_dot;
     double  carr_phase;
     double  code_phase;
+    double  pseudorange;
+    double  pseudorange_rate;
     double  elev_deg;
     uint16_t bit_ptr;
     uint8_t  sf_id;
     uint8_t  ms_count;
     uint8_t  nav_bits[300];
     double  nav_sf_start;
+    int     nav_week;
 } channel_t;
 
 void channel_reset(channel_t *, int prn, double rho, int is_gps);
 void channel_set_time(channel_t *, double rho);
+void channel_sync_navigation(channel_t *, double rho, double rx_bdt_seconds);
 void update_channel_dynamics(channel_t *, double rho, double rdot,
                              double elev_deg, double gain,
                              double target_cn0, int n_visible,
@@ -50,4 +54,3 @@ double predict_next_amp(const channel_t *c, double rho_next,
                         double target_cn0, int n_visible, double dt_ms);
 
 #endif /* CHANNEL_H */
-

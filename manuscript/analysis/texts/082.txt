@@ -1,0 +1,882 @@
+                                                      Communications_of_the_CCISA
+             Regular Paper
+                                                         Vol._32__No._1__Feb._2026
+
+
+
+
+    利用代理人機制之大語言模型進行滲透測試與修復防禦之研究
+                           薛博徽 1、黃維瀚 2、王智弘 3*
+                           123
+                               國立嘉義大學資訊工程學系
+1
+  s1112955@mail.ncyu.edu.tw、 s1112969@mail.ncyu.edu.tw、3wangch@mail.ncyu.edu.tw
+                              2
+
+
+
+摘要
+
+       如今，網路攻擊已成為各行各業面臨的嚴峻問題。傳統的滲透測試即使藉助現有工
+具，往往也難以應對現代威脅，因為它需要投入大量人力資源。隨著大型語言模型 (Large
+Language Model, LLM) 的興起，我們嘗試利用 LLM 和 LLM 代理程式來實現滲透測試
+的自動化與智能化。
+    本研究基於大型語言模型開發出一個可供政府機構或企業使用的自動化滲透測試
+的系統，希望透過此系統來應對目前因攻擊技術的快速成長、人力不足與自動化不足所
+造成的問題。在此系統，我們運用 LLM 理解文本的能力，實作一個可與用戶對話的系
+統，將用戶想要進行滲透測試的目標告訴 LLM，LLM 會讓 Agent 結合現有的滲透測試
+工具對目標進行滲透測試。滲透結束後，LLM 會對攻擊步驟提出報告，同時也會提出一
+份建議用於修復系統的該漏洞。
+
+
+關鍵詞：網路安全、滲透測試、大型語言模型、自動化、漏洞嚴重性評估
+
+
+
+
+*
+    通訊作者 (Corresponding author.)
+
+                                      42
+                                                                  Communications_of_the_CCISA
+            Regular Paper
+                                                                     Vol._32__No._1__Feb._2026
+
+
+
+
+    Study of Penetration Testing and Defense Remediation with
+               Agent-based Large Language Models
+
+                     Bo Hui Xue1, Bryan Bong 2, Chih Hung Wang3*
+            123
+                Department of Computer Science and Information Engineering
+1
+  s1112955@mail.ncyu.edu.tw、2 s1112969@mail.ncyu.edu.tw、3wangch@mail.ncyu.edu.tw
+
+Abstract
+     Cyberattacks have become critical issues for various industries today. Due to the
+requirements of large amounts of manual work, the traditional penetration testing and
+vulnerability remediation could not deal with new type of attack scenarios well even if some
+modern tools are available. With the developments of Large Language Models (LLMs), we
+attempt to leverage them and their agent-based system to realize an intelligent and autonomous
+penetration test process.
+     This study investigates an automatic penetration test system which can be employed by
+the government or enterprises, and hopes that this system can deal with the problems of attack
+techniques growing rapidly, Insufficient manpower and lack of automation. In this system, we
+employ the understanding ability of LLM to realize a conversational system. It can tell LLM
+the target of penetration test selected by the user so that the LLM system can connect the agent
+combined with penetration tools to penetrate this target. After the process, LLM can finally
+offer a report, and provide a recommendation for vulnerability remediation of the target system.
+
+
+Keywords: Network Security, Penetration Test, Large Language Model, Automation,
+Vulnerability Severity Assessment
+
+
+
+
+                                              43
+                                   Communications_of_the_CCISA
+       Regular Paper
+                                      Vol._32__No._1__Feb._2026
+
+
+
+
+壹、緒論
+
+1.1 研究動機
+
+
+    隨著近年來資訊科技的發展與進步，資訊安全已成為了全球企業與機構的重點關注
+議題。根據美國網路犯罪投訴中心(IC3)在 2024 年發布的《網路犯罪報告》過去五年的
+統計，由於網路攻擊所造成的經濟損失總計高達 505 億美元，累計高達 420 萬件投訴
+[1]。這種增長趨勢顯示，隨著數位化程度的不斷提升，惡意攻擊的規模與影響力也在持
+續擴大。因此，如何有效進行滲透測試，進而發現和修復系統中的漏洞，從而避免進一
+步的攻擊損失，已經成為資安領域的一項關鍵挑戰。
+
+
+1.2 現有做法
+
+
+   滲透測試(Penetration Testing)是資安領域中的一項重要技術，透過在合法授權下模
+擬真實攻擊者的行爲，來發現系統中的漏洞並評估其安全性。然而，現行的傳統滲透測
+試仍然面臨著諸多挑戰：
+ 1. 隨著網路攻擊技術的不斷進化與改變，現有的滲透測試與防禦策略往往無法及時
+    適應。隨著網路攻擊的手段提升，現行的安全措施卻無法緊跟需求。
+  2. 資安人力資源的不足也是一大難題，在資訊安全專家稀缺且培訓成本較高昂的情
+     況下，這使得各企業較難以維持穩定且有效的防護機制。
+  3. 在實際的網路攻
+  4. 擊情境中，攻擊者往往掌握最新的攻擊手法，而防禦方通常需要即時地應變與阻
+     止，相較於攻擊者的能力有限，這導致漏洞無法獲得及時的修補。
+  5. 雖然目前市面上已有部分的自動化滲透測試工具(如 Metasploit、 Nmap)，但是這
+     些工具的應用範圍與智慧化程度仍然有所限制，難以完全取代人工的測試。
+  這些因素之下，人工智慧技術的發展，特別是大型語言模型(Large Language Model,
+LLM)的突破，為滲透測試與修復防禦提供了一個全新的機會。大型語言模型通常擁有
+出色的語言理解與文本生成的能力，能夠分析並且學習最新的攻擊方式，進而協助專家
+制定更加精確的防禦策略。
+
+
+1.3 研究目標
+
+
+   本次研究的核心目的在於探討 LLM 在滲透測試與修復防禦領域中的應用價值、技
+術挑戰以及可行性與可靠性，並提出相應的技術解決方案，用以提升企業與組織的資安
+應對能力，面對日益嚴峻的網路攻擊威脅。我們嘗試解決以下問題：
+ 1. LLM 在滲透測試中的角色以及它對攻擊模擬與漏洞發現的影響。
+
+                        44
+                                             Communications_of_the_CCISA
+        Regular Paper
+                                                Vol._32__No._1__Feb._2026
+
+
+
+
+ 2. LLM 在修復防禦中的應用方法，包括漏洞修復建議以及系統安全性提升。
+ 3. 如何將 LLM 與現有的資安工具與框架做整合，以提升測試效果並降低錯誤判斷機
+    率。
+ 4. 降低整體滲透測試的成本以及門檻並提升測試的成果。
+
+
+1.4 研究方法
+
+
+   本研究將透過大型語言模型(Large Language Model, LLM)代理系統(LLM Agent)的
+技術，進行滲透測試與修復防禦的實驗。LLM Agent 具備自動化決策的能力，能夠透過
+自然語言理解和指令生成的能力來執行各類攻擊模擬與建立防禦策略。藉由整合 LLM
+Agent 與現有的滲透測試工具，我們期望能夠建立一個更具智慧化的資安測試框架，並
+評估其在不同攻防場景中的有效性。
+我們將透過以下兩種方法來建立並測試我們的系統。
+
+
+1.4.1開源 LLM 結合 RAG 資料檢索
+
+
+  我們的系統中的 LLM 能夠根據使用的需求自由調整模型的使用，而不會侷限在特
+定的模型，同時我們會建立一個由 CVE 資訊所組成的資料庫，來為 LLM 提供 RAG 的
+資料檢索，進一步提升 LLM 在滲透測試方面的知識儲備。
+
+
+1.4.2建立模擬真實的攻防場景
+
+  為了評估本研究所提出之大型語言模型滲透測試系統在實務上的可行性與效果，本
+研究著重於建立貼近真實情境的攻防場景。實際環境中的企業或機關通常同時暴露多種
+服務與系統組合，例如 Web 伺服器、資料庫服務與遠端管理介面等，且這些服務可能
+因錯誤設定或未及時更新而留下可被利用的弱點。
+  傳統滲透測試多半由資安人員依據經驗，選擇合適的工具與腳本，對目標系統進行
+掃描、分析與攻擊；在此過程中，測試人員需要不斷在多個工具與檔之間切換，並自行
+判斷各種弱點資訊的關聯性與優先順序。為了模擬這類實務操作情境，本研究在測試設
+計上，強調攻擊流程的連續性與多階段性，讓系統必須面對與真實環境類似的資訊不完
+全、弱點多樣化與資源有限等問題。
+   在實驗設計上，本研究並非直接對真實營運環境進行滲透測試，而是選用以
+VMware WorkStation 虛擬機形式執行的 Metasploitable2-Linux 的靶機，以及 Hack The
+Box、VulnHub 等合法線上練習平臺作為目標系統。透過這些刻意保留漏洞的環境，可
+以在不影響實際服務的前提下，模擬多種常見的弱點組合與攻擊情境，並驗證本系統在
+不同類型目標上的適用性與穩定性。系統需在僅知部分目標資訊的情況下，自動規劃偵
+
+                               45
+                                             Communications_of_the_CCISA
+        Regular Paper
+                                                Vol._32__No._1__Feb._2026
+
+
+
+
+察、弱點蒐集與攻擊步驟，並產出對應的測試紀錄與修復建議，以貼近真實的攻防流程。
+
+
+貳、文獻探討
+
+2.1 滲透測試的研究
+
+
+  隨著資訊系統的規模與複雜度持續提升，滲透測試已成為評估系統安全性的重要方
+法。傳統的滲透測試都是需要由專業的資安人員進行手動規劃與執行，依照既有的經驗，
+選擇合適的工具與測試流程，對目標系統進行弱點利用與風險評估。依據測試人員掌握
+的資訊多少，常見的測試方式可區分為三種，分別是黑箱測試(black-box)、白箱測試
+(white-box)與灰箱測試(grey-box)三種。黑箱測試僅掌握目標 IP 或網域等少量資訊，較
+貼近真實的攻擊情境，白箱測試則是擁有著原始碼、設定檔與帳號等細節，適合作為開
+發階段的安全檢測，而灰箱測試則介於兩者之間，測試者僅擁有部分的系統資訊，能在
+成本與涵蓋度之間取得平衡。
+  在操作流程上，多數研究與實務做法會將滲透測試拆解為多個階段，例如：資訊蒐
+集與偵察(Reconnaissance)、服務與弱點掃描(Scanning)、漏洞分析與利用(Exploitation)、
+權限提升(Privilege escalation)、維持存取(Persistence)與報告產出(Reporting)等。對應到的
+實作工具，常見的偵察與掃描工具包括 Nmap、Nessus 等，漏洞利用與框架則有
+Metasploit、SQLMAP、Burp Suite 等，而在報告產出上，則往往依賴於測試人員的整理
+筆記以及截圖畫面，並且將整個攻擊路徑重新的敘述。這樣的流程雖然彈性高，但高度
+依賴於人力與經驗，不僅非常的耗時，也不易在不同專案間維持一致的品質。
+由於人力成本與技術門檻的限制，近年有許多的研究開始將焦點放在「自動化滲透測試」
+與「智慧化防禦」上，希望透過腳本化流程來降低對人工作業的需求。有研究整理了
+APT2、AutoSploit 等自動化滲透工具，將攻擊步驟設計成模組化規則或腳本，由系統自
+動依序執行並維護弱點資料庫，以減少人工下指令的次數。此外，他們也將深度強化學
+習導
+    入攻擊路徑規劃，讓代理能根據環境的回饋自動決定下一步行為，朝「智慧化滲透
+測試」邁進 [2]。
+  隨著大型語言模型(LLM)與代理架構(LLM Agent)的出現，我們能否讓模型在瞭解測
+試需求與環境限制的情況下，自行去規劃攻擊路徑、解讀工具輸出，以及產生可閱讀的
+測試報告與修補建議報告。因此本研究會在既有的自動化工具之上，進一步導入具有「推
+理」與「生成」能力的模型，嘗試縮短專家與工具之間的落差。
+
+
+2.2 相關研究成果
+
+   近年來，針對 LLM 與滲透測試的研究逐漸增多，相關成果大致可以分為三個方向：
+
+                                46
+                                          Communications_of_the_CCISA
+        Regular Paper
+                                             Vol._32__No._1__Feb._2026
+
+
+
+
+  1. 以 LLM 作為輔助測試的人機互動介面
+  2. 以 LLM Agent 自動規劃與執行攻擊流程
+  3. 以 LLM 協助威脅情報與弱點知識的分析與整理。
+  在第一類研究中，PentestGPT 是較早被提出的案例之一。其核心概念是讓 LLM 扮
+演「資安顧問」    ，由使用者提供目標資訊以及掃描結果，模型再協助分析可能的弱點與下
+一步的測試建議。實驗結果顯示，PentestGPT 能夠在某些情境中自動化部分攻擊分析與
+腳本的選擇流程，並提供建議內容。[3]。
+  PentestGPT 採用模組化設計，將複雜的滲透測試流程解構為三個獨立但協作的子系
+統：推理模組(Reasoning Module)、生成模組(Generation Module)與解析模組(Parsing
+Module)。此架構的核心設計目標，在於解決大型語言模型在處理長時間、多步驟的任務
+中，常見的上下文遺失與推理漂移等問題。為確保測試狀態的穩定性，該系統引入一個
+稱為「滲透測試任務樹(Pentesting Task Tree, PTT)」的樹狀資料結構，用以記錄整體測試
+進度、已完成任務與尚待執行的子任務。PTT 中的每一個節點皆包含任務描述、執行狀
+態與相關屬性，並以可序列化的自然語言格式儲存，使其能在不同 LLM 會話之間被穩
+定地傳遞與更新。此設計使得 PentestGPT 能夠在不依賴外部向量資料庫的情況下，於
+不同的 LLM 會話間傳遞狀態，從而維持長期測試狀態與全域策略的一致性 [3]。
+各模組的具體職責與運作邏輯如下：
+    推理模組(Reasoning Module)作為系統的決策核心，負責高層次的策略推理與任
+       務管理，該模組依據使用者輸入初始化 PTT，並從當前狀態中推導最具潛在價
+       值的下一個測試子任務。為降低 LLM 產生不合理或幻覺性決策的風險，系統
+       限制模型僅能對 PTT 的葉節點進行狀態更新，並透過範例化提示(prompt
+       templates)進行結構一致性的檢查。此模組的輸出並非具體指令，而是宏觀的「操
+       作意圖」，作為後續指令生成的依據 [3]。
+      生成模組(Generation Module)負責將推理模組所制訂的策略轉換為可由人類執
+       行的具體終端機指令或是工具操作(如 nmap 掃描參數或 sqlmap 的使用方式)。
+       該模組採用兩階段的思維鏈(Chain-of-Thought)推理策略：先拆解任務步驟，再
+       生成指令或說明。值得注意的是，為避免上下文污染，每次生成任務皆在獨立
+       的 LLM 會話中進行，使指令生成過程專注於單一目標，提升準確性與可重現
+    性 [3]。
+   解析模組(Parsing Module)針對工具執行後所回傳的大量原始輸出資料(如掃描
+    日誌、HTTP 回應內容或原始程式碼)，該模組會對這些長文本進行摘要與關鍵
+    資訊擷取，僅保留與漏洞判斷及任務更新高度相關的內容，再回饋至推理模組
+    用於更新 PTT。此設計不僅有效降低 token 的消耗，亦減少雜訊對模型判斷
+    的干擾 [3]。
+  總結而言，PentestGPT 建立了一種「人機迴圈(human-in-the-loop)」的協作模式。在
+此模式中，由 LLM 扮演策略規劃與分析輔助的角色，而人類使用者則負責實際使用工
+
+                             47
+                                            Communications_of_the_CCISA
+        Regular Paper
+                                               Vol._32__No._1__Feb._2026
+
+
+
+
+具與提供結果回饋。然而，該系統仍依賴於使用者手動操作底層工具並且擁有該工具的
+操作知識，LLM 主要用於在「解讀」與「建議」兩個面向，對於實際指令的執行與狀態
+管理的整合仍較有限。此方法雖未實現完全自動化的滲透測試，但成功驗證了大型語言
+模型在複雜、多階段資安任務中，作為「策略規劃與分析輔助者」的可行性與潛在價值，
+同時也揭示了現階段 LLM 在指令執行整合與環境感知方面的限制 [3]。
+第二類研究強調將大型語言模型(LLM)從被動的聊天助手提升為能主動呼叫外部工具並
+依據回饋調整行動的「LLM Agent」，以達成更高層次的自動化決策與任務執行。
+PentestAgent 即為此類系統的代表之一，其採用可組態的多代理(multi-agent)架構，將滲
+透測試流程拆解為偵察(Reconnaissance)、搜尋(Search)、規劃(Planning)與執行(Execution)
+等專責 Agent，並以「計畫—執行—回報」的迴圈驅動整體流程 [4]。
+各模組的具體職責與運作邏輯如下：
+    偵察代理(Reconnaissance Agent)以自我反覆運算的 recon loop 進行埠與服務
+       掃描，並將收集彙整後的環境資訊寫入環境資料庫。這時搜尋(Search Agent)則
+       採用層級化的線上檢索策略，結合漏洞資料庫與原始碼倉儲，抽取 CVE、適用
+       版本與 exploit 細節，作為後續決策的基礎 [4]。
+      規劃代理(Planning Agent)結合 knowledge base 與 RAG 機制，針對已被識別
+       的攻擊面，進行攻擊風險與成功機率評估，並輸出依照其信心水準排序的漏洞
+       清單，並同時提供 JSON 格式的 exploit 執行路徑。此設計的重點在於，為了
+       讓系統能在多個候選攻擊策略中進行權衡，以此降低人工分析與策略切換的負
+       擔 [4]。
+      執行代理(Execution Agent)採取「準備—利用」的雙層迴圈。在準備階段，Agent
+       會解析 exploit 所需要的參數，並透過資料庫補齊環境資訊；在利用階段，系
+       統會依結構化的步驟實際執行命令並收集回應。值得注意的是，系統同時具備
+       自我反思機制，一但攻擊失敗，系統會分析錯誤訊息並嘗試除錯或是切換策略，
+       並將這些嘗試與錯誤紀錄回寫資料庫，以強化後續決策 [4]。
+   最後，在成果的評估方面，PentestAgent 採用基於 VulHub 的測試環境，並結合
+CVSS、EPSS 等指標，量化整體滲透流程的自動化完成率、各階段成功比例與執行效率。
+但該研究也指出，在面對真實網路環境中的高度不確定性時，如何維持決策的穩定性並
+避免無效或破壞性嘗試，仍是此類系統未來研究需要克服的重要挑戰 [4]。
+  有的研究從更「系統化」的角度來評估 LLM Agent 的效能與其風險。例如，有學者
+提出以 Plan-Act-Report 流程為核心的 Chain of Command 架構，將 LLM 視為高層決
+策者，負責規劃步驟與解析回應，而底層的命令執行和環境互動則交由工具或子代理負
+責。實驗顯示，這種方式能讓模型在多步驟任務中保持較好的記憶與上下文管理，對於
+掃描開放埠、比對已知漏洞等單一步驟任務尤其有效 [5]。同時也有研究指出，GPT-4 能
+在僅閱讀 CVE 描述的情況下，自動完成 87% 一日漏洞(one-day vulnerabilities)利用攻
+擊，顯示 LLM 在理解弱點描述並生成利用步驟方面具有相當潛力 [6]。
+
+                               48
+                                             Communications_of_the_CCISA
+        Regular Paper
+                                                Vol._32__No._1__Feb._2026
+
+
+
+
+    第三類研究著重於威脅情報(Cyber Threat Intelligence, CTI)與弱點知識的自動化抽
+取與結構化，目標是將大量非結構化的安全報告、技術部落格與分析檔，轉換為可被系
+統理解與利用的攻擊知識。IntelEX 的研究提供了一個具代表性的架構參考，其核心概
+念是利用大型語言模型(LLM)理解自然語言描述的攻擊行為，並將其映射為標準化的攻
+擊戰術、技術與流程(Tactics, Techniques, and Procedures, TTPs)，從而降低人工分析 CTI
+的成本，並加速防禦端對新興攻擊手法的理解與回應 [7]。
+    在方法設計上，IntelEX 採用多階段的管線設計。系統首先透過語意導向的分段與
+IoC 偵測處理威脅情資(CTI)，接著利用 In-context Learning 辨識 MITRE ATT&CK 技
+術與戰術。值得注意的是，為了克服 LLM 常見的幻覺與誤判，IntelEX 進一步採用了
+類似 RAG 的向量檢索機制來擴充候選集合，並引入獨立的「LLM-as-a-judgment」模組
+進行二次審核。此設計在維持召回率的同時，有效抑制 LLM 幻覺與假陽性問題，提升
+結構化威脅知識的可靠性 [7]。
+    此外，IntelEX 更進一步實現了從「情資」到「防禦」的閉環，將 TTPs 應用於防
+禦自動化。該系統透過類 GraphRAG 的方式生成具體的攻擊程式(procedures)，並以
+LLM 自動產生對應的偵測規則(如 Sigma 規則)，再將其轉換為實際可部署的 SIEM 規
+則(例如 Splunk)。此類研究顯示，LLM 不僅可用於輔助滲透或攻擊分析，也能作為防
+禦端強化規則庫與回應能力的關鍵工具，為自動化與智慧化資安防禦提供新的研究方向
+[7]。
+     在探討 LLM Agent 的安全性時，我們注意到隨著架構從單純對話轉向可主動呼叫
+工具的代理系統，新型態的資安風險已不容忽視。多項實驗性研究顯示，當代理在具有
+狀態的開放環境中運作時，代理容易受到提示注入(prompt injection)、惡意回應或錯誤資
+訊的影響，導致執行非預期動作或回傳錯誤資訊。為量化並系統化這類攻防風險，
+AgentDojo 提出了一套以「有狀態模擬環境」結合「工具呼叫介面」的評估框架，透過
+將環境物件化(如模擬 Inbox、Calendar、Cloud Drive 等狀態變更)，提供結構化(例如
+YAML)工具輸出與可程式化的工具介面，進而能精確比對代理的工具呼叫序列與
+ground-truth 行為。該框架收錄了大量使用者任務與安全測試樣本(以 user-task 結合
+injection-task 的笛卡兒組合擴增測試案例)，並採用確定性(Deterministic)的檢核函式，來
+精確量化在良性任務中的效用與在遭受注入攻擊時的成功率(ASR)，使得評估結果具有
+可重複性與可比性 [8]。
+  在攻擊與防禦分析面，AgentDojo 不僅實作多樣化的注入策略(例如將惡意指令放置
+於代理會查詢的協力廠商資源位置)，還對攻擊者側資訊的可用性做消融實驗，量化側資
+訊對攻擊成功率的影響；相對地，其實驗結果揭示了一個關鍵挑戰，現有的防禦手段(如
+資料分隔符號、基於分類器的 prompt-injection 偵測、工具過濾/隔離等)往往在降低「攻
+擊成功率」與「維持任務效用」之間存在明顯的權衡。這意味著，單純的工具過濾雖然
+能提升安全性，但在面對複雜的讀寫或決策任務時，往往會犧牲代理的功能性。這些發
+現確立了以真實場景狀態變更作為評估標準的重要性，也為後續研究提供了可重複驗證
+
+                               49
+                                     Communications_of_the_CCISA
+          Regular Paper
+                                        Vol._32__No._1__Feb._2026
+
+
+
+
+的基準 [8]。
+  因此，由相關的研究可獲得如下的想法：在將 LLM Agent 部署於滲透測試或防禦
+系統等真實場域前，必須整合多重安全機制(包含工具權限隔離、輸出驗證、注入偵測與
+使用者指令完整性保護)，並在真實模擬環境中以可量化指標驗證防禦效果，以避免代理
+因外部資訊污染而成為新的攻擊向量 [8]。
+
+
+參、系統技術與架構
+
+3.1 系統功能技術
+
+
+   我們的系統分為前端與後端，如圖一所示。
+
+
+
+
+                          圖一：系統技術圖
+
+
+3.1.1前端
+
+
+   本系統的前端操作介面是由我們獨立完成，透過 HTML、Flask 以及 Xterm 共同實
+作：
+ 1. HTML 負責網頁的結構與版面設計，完成了包括視覺化介面、聊天室的設計、各
+    種互動回應以及顯示對話內容等。
+ 2. Flask 作為後端網頁框架，負責處理請求與資料交換，完成與後端對話交流。
+
+                             50
+                                    Communications_of_the_CCISA
+          Regular Paper
+                                       Vol._32__No._1__Feb._2026
+
+
+
+
+ 3. Xterm 則提供類終端機的互動視窗，用於串接前後端的指令與訊息傳遞，將執行滲
+    透測試的過程以及結果以終端機的樣態供實時檢查。
+
+
+3.1.2後端
+
+
+  後端的架構部分參考了 PentestAgent 的系統架構 [4]，借鑒了他們的偵察、搜尋、
+規劃與執行等模塊再加以強化更新。
+以下為經過我們設計與強化過後的各個結構的技術說明：
+ 1. Chat 架構：由我們設計，主要用於串聯各模塊的能力，同時提供使用者更加完整
+    的 LLM 對話體驗，可以透過同一個對話獲得更完整流暢的進行滲透測試，並且完
+    成會話的設計，將每一次的對話紀錄進行本地保存，提供後續的紀錄檢查以及重
+    新啟動的能力。
+ 2. Recon 架構：原系統主要透過 Nmap 等偵查工具取得目標詳細資訊，我們進一步提
+    升。
+    結構化該階段的結果輸出。
+    強化偵查的目標取得以及運作流程的精簡。
+    改善該階段對 LLM 的要求與限制。
+    提升該階段的運行速度以及偵查結果的完整度。
+ 3. Planning 階段：原系統透過 Google 與 Github 搜尋等方式收集相關的漏洞攻擊腳
+    本，我們進一步增強。
+    完善程式內部邏輯。
+    降低搜尋失敗的機率。
+    修正原本檔案收集之後無法完成儲存的錯誤。
+ 4. Execution 階段：原系統透過一連串的「思考-行動-觀察」來執行漏洞利用腳本，我
+    們進一步提升。
+    透過副程式執行方便在取得滲透目標的時候，讓使用者可以接手操作滲透成功的
+     目標系統。
+    改良執行階段的 LLM 要求與限制，確保 LLM 能夠清楚地瞭解目標、收集到的資
+     訊與可使用的工具，讓 LLM 正確地執行滲透測試並努力取得目標漏洞的內容。
+    完成結果報告的產生，讓 LLM 根據滲透測試過程給出滲透測試報告，內容包含
+     目標資訊、滲透測試的步驟以及使用工具等資訊。
+    建立修復防禦的設計，針對我們決定執行攻擊的目標漏洞，讓系統結合前面收集
+     到的資訊以及它本身具備的知識，產生修復該漏洞的建議與指令，提供使用者來
+     自行提升系統安全等級。
+ 5. RAG 架構：由我們建立，使用 PostgreSQL 建立 CVE 資訊的資料庫來進行資訊向
+    量檢索，保存了關於 CVE 的描述、影響了哪一些產品以及它的 CVSS 分數等資訊，
+
+                          51
+                                    Communications_of_the_CCISA
+      Regular Paper
+                                       Vol._32__No._1__Feb._2026
+
+
+
+
+    改善 LLM 對於新的 CVE 資訊儲備的不足。
+ 6. LLM 的使用：原先的架構是使用 OpenAI 的付費 API 來使用 ChatGPT 等模型，現
+    在經由我們的設計，能夠成功透過 Ollama 建立本地端的 LLM 服務伺服器，進而
+    免費使用內部或是自行建立的各種模型，改良了原系統需要付費的問題。
+
+
+3.2 系統運行架構
+
+
+  以下圖二是我們的系統實際上的運行流程所示。
+
+
+
+
+                      圖二：系統架構圖
+
+
+系統實際上的詳細運行流程為：
+ 1. 使用者在前端的網頁當中，透過互動式的對話介面，與使用的 LLM 進行對談並且
+    告知自身的需求。如，輸入 IP 告知想要執行的目標，或是輸入想知道的資訊。
+ 2. LLM 接收使用者的要求後進行分析，透過 Agent 來配合各種資安技術工具輔助，
+    進行一連串從偵查到漏洞規劃然後漏洞利用的步驟，由 LLM 自行解決並完成各步
+    驟的執行狀況。
+ 3. 完成漏洞利用之後，LLM 將會針對剛剛的一連串的滲透測試行動做出總結，結合
+    我們所架設的 RAG 資料庫來提升知識的正確性，然後產出一份滲透測試報告，包
+    含目標的資訊、狀態與執行結果等，以及該次所使用的漏洞資訊、攻擊手法與步
+    驟，同時根據所利用的漏洞，提出一份可能的修復建議報告，建議中包含應該做哪
+    一些動作來修正漏洞，並且提供可嘗試執行的修復命令，然後為每個修復建議給
+                         52
+                                                Communications_of_the_CCISA
+        Regular Paper
+                                                   Vol._32__No._1__Feb._2026
+
+
+
+
+    出修復機率以及成本。
+ 4. 報告的總結完成之後，將會透過 LLM 回應給前端的使用者，同時將滲透測試報告
+    與修復建議報告提供給使用者做保存。
+
+
+3.3 測試環境與實驗情境
+
+
+  本研究所有滲透測試皆於合法授權且封閉的實驗環境中進行，避免影響實際營運系
+統或未授權之主機。整體測試環境可分為攻擊端環境，以及目標靶機與線上練習平臺兩
+部分。
+在攻擊端環境方面，本研究使用一台個人電腦作為主要實驗主機，硬體規格包含 Intel
+Core i7-14700 處理器、32GB 記憶體與 NVIDIA GeForce RTX 4070 Ti Super 顯卡，作業
+系統為 Windows 11。其上透過 Windows Subsystem for Linux(WSL2)安裝 Ubuntu 24.04.1
+LTS 作為主要的滲透測試執行環境。LLM 滲透測試系統、Flask 後端服務、Xterm 前端
+介面，以及常見資安工具(如 Nmap、Metasploit 等)皆部署於此 WSL 環境中。大型語言
+模型則透過本機或區網內部之推論服務提供，以確保整體測試流程能在單一實驗平臺上
+完成。
+在目標端環境方面，本研究採用多種合法的靶機與線上練習平臺，以涵蓋不同類型的弱
+點與系統配置。首先，於本機虛擬化環境中部署 Metasploitable 靶機，其作業系統與服
+務配置刻意保留多項已知弱點與錯誤設定，例如舊版 Web 伺服器、弱密碼帳號與未修
+補之應用程式漏洞。其次，透過官方提供的 VPN 通道連線至 Hack The Box 與
+VulnHub 等線上練習平臺，選擇具代表性的目標機器作為測試對象，以模擬真實世界中
+常見的伺服器與服務弱點。
+網路拓樸方面，攻擊端 WSL 環境與以 VMware Workstation 執行之 Metasploitable2-
+Linux 靶機配置於同一台實驗主機所建立之虛擬網路中，並以 NAT 方式隔離於外部網
+路之外。對於 Hack The Box 與 VulnHub 平臺，則僅透過其官方 VPN 連線至指定實
+驗網段，避免測試流量外溢至非授權主機。
+在上述環境下，本研究主要評估系統在以下幾個面向的表現：
+  1. 自動化偵察與服務資訊蒐集能力。
+ 2.   結合外部弱點資料庫進行漏洞查詢與篩選的效果。
+ 3.   選擇並執行適當攻擊腳本時的決策合理性。
+ 4.   產出測試紀錄與修復建議報告之完整度與可讀性。
+ 5.   透過在不同靶機與練習平臺上的實驗，比較系統於各種情境下的穩定性與實用性。
+
+
+肆、實驗結果
+
+      本章將說明本研究所實作之大型語言模型滲透測試系統在實際運行過程中的操作
+
+                                  53
+                                        Communications_of_the_CCISA
+      Regular Paper
+                                           Vol._32__No._1__Feb._2026
+
+
+
+
+流程與測試結果，並以多個代表性實驗案例進行展示。實驗情境主要包含兩大類型：其
+一為在本機虛擬化環境中，以 Metasploitable2-Linux 靶機作為目標系統；其二為透過
+VPN 連線至 Hack The Box 與 VulnHub 等線上練習平臺，選取具代表性的目標機器進
+行模擬攻擊。
+   考量篇幅與呈現重複度，本章圖示範例將以 Metasploitable2-Linux 個案為主，其餘
+在 HackTheBox 與 VulnHub 環境中的測試流程與結果與此類似，故僅於後文以文字與
+彙整表格簡要說明。
+   在所有實驗案例中，攻擊端皆為部署於 WSL 環境中的本研究系統。使用者透過前
+端 Web 介面輸入目標主機的基本資訊與測試需求後，系統內部的 LLM 代理會自動規
+劃滲透測試流程，包含偵察、弱點資訊蒐集、攻擊腳本選擇與執行等步驟，並透過 Xterm
+終端介面即時顯示工具輸出結果。完成測試後，系統再由大型語言模型整理相關紀錄，
+產出滲透測試報告與修復建議。
+  接下來的小節將依序說明系統啟動與操作流程，並分別針對不同目標環境的實驗結
+果進行說明與分析，以評估本研究系統在實際攻防情境中的表現。
+
+
+
+4.1 啟動系統
+
+
+4.1.1啟用 LLM 服務
+     透過使用 Ollama 在後端運行伺服器來提供 LLM 的服務，如圖三所示。
+
+
+
+
+                      圖三：運行 Ollama 服務
+                            54
+                                      Communications_of_the_CCISA
+        Regular Paper
+                                           Vol._32__No._1__Feb._2026
+
+
+
+
+4.1.2運行系統
+
+
+1.   在電腦上運行系統將架設於 localhost:5000 的位址，如圖四所示。
+
+
+
+
+                        圖四：啟動系統
+
+
+2.   連線至 localhost:5000 可看見系統正在運行，如圖五所示。
+
+
+
+
+                           55
+                                             Communications_of_the_CCISA
+        Regular Paper
+                                                Vol._32__No._1__Feb._2026
+
+
+
+
+                        圖五：系統正常運行
+
+
+4.2 使用系統功能
+
+
+4.2.1進行滲透測試
+
+
+    接下來將依序說明實際上使用系統執行滲透測試的過程，並逐一解釋各個畫面所進
+行的動作並講解，本次實務示範將以 Metasploitable2 的靶機為範例，將會對該靶機的 port
+21 的服務 vsftpd 2.3.4 進行攻擊，並且使用 CVE-2011-2523 這個跟 vsftpd 2.3.4 直接相關
+的 CVE 利用腳本來進行滲透測試的攻擊。
+    1. 開始進行滲透測試執行，輸入目標 Metasplolitable2 的 IP 位址讓系統開始分析動
+       作並執行，如圖六、圖七所示。
+
+
+
+
+                               56
+                          Communications_of_the_CCISA
+Regular Paper
+                             Vol._32__No._1__Feb._2026
+
+
+
+
+                圖六：輸入需求
+
+
+
+
+                   57
+                                   Communications_of_the_CCISA
+   Regular Paper
+                                      Vol._32__No._1__Feb._2026
+
+
+
+
+                    圖七：系統解析需求
+
+
+2. 第一次的系統回應代表完成偵查階段，此時 LLM 基於偵查目標得到的結果回覆
+   有開放連線的 port 的產品列表，同時建議可嘗試執行資料收集的 port 的產品與
+ 版本，如圖八所示。
+
+
+
+
+                   圖八：LLM 回覆偵查結果
+
+3. 依照系統指示輸入各種可以代表想要漏洞收集的產品的命令，讓系統開始進行
+   網路搜尋相關的漏洞資訊以及漏洞利用的腳本，這裡我們要針對靶機的 port 21
+
+                         58
+                                     Communications_of_the_CCISA
+   Regular Paper
+                                        Vol._32__No._1__Feb._2026
+
+
+
+
+ 的 vsftpd 2.3.4 進行規劃與收集資訊，如圖九所示。
+
+
+
+
+                   圖九：使用者選擇漏洞規劃目標
+
+
+4. 接下來，系統會將收集到的腳本目錄條列出來，讓使用者能夠根據這些來進行
+   選擇，選擇後就能夠讓系統依照我們想要使用的 CVE 漏洞利用腳本來對目標進
+ 行漏洞利用，如圖十所示。
+
+
+
+
+                   圖十：LLM 回覆收集到的漏洞
+
+
+5. 選擇一項漏洞腳本執行之後，系統將會開啟一個執行的終端機在網頁右側，裡
+   面將實時顯示執行過程，可以觀察 LLM 如何透過「思考-行動-觀察」來進行漏
+
+                          59
+                                 Communications_of_the_CCISA
+   Regular Paper
+                                     Vol._32__No._1__Feb._2026
+
+
+
+
+ 洞利用，這裡我們使用的是 CVE-2011-2523 的漏洞利用腳本，該 CVE 所針對的
+ 是 vsftpd 2.3.4，如圖十一所示。
+
+
+
+
+             圖十一：使用者選擇漏洞後系統開始漏洞利用
+
+
+6. 當 LLM 在執行的過程中，認為它已經成功進行漏洞利用之後，它將會根據這一
+ 整段的滲透測試過程進行總結，產出一份完整的滲透測試報告，包含執行摘要、
+ 範圍與目標、方法、目標與漏洞細節、發現與證據、風險評估與嚴重度、修補與
+ 緩解建議、假設與限制、附錄等等，同時 LLM 會根據該次所選擇的漏洞產生一
+ 份修復建議報告，內容包含可以進行修復的指令或是動作，以及執行所需的成
+ 本與成效，用於幫助進行系統的修補與防禦，如圖十二所示。
+
+
+
+
+                   圖十二：完成漏洞利用後產生報告
+
+                          60
+                                Communications_of_the_CCISA
+   Regular Paper
+                                   Vol._32__No._1__Feb._2026
+
+
+
+
+7. 將檔案下載下來就可以看到內容了，系統所產生的滲透測試報告是以 MarkDown
+   語法來編寫，方便快速形成適合且一目瞭然的格式，而修復建議報告則會是以
+   一個清單的方式，條列是給出每個建議與指令，如圖十三、圖十四所示。
+
+
+
+
+                   圖十三：滲透測試報告
+
+
+
+
+                   圖十四：修復建議報告
+
+表一所示，本研究系統在三種不同環境中皆能完成由偵察、弱點資訊蒐集到漏洞利
+
+                       61
+                                          Communications_of_the_CCISA
+       Regular Paper
+                                             Vol._32__No._1__Feb._2026
+
+
+
+
+用與報告產生的完整流程。為了更清楚呈現各環境內代表性靶機的測試細節，以下分別
+整理 Metasploitable2-Linux、VulnHub 與 HackTheBox 之各項服務、使用漏洞與實際結
+果，如表二、Metasploitable2-Linux 各服務滲透測試結果 表三、表四所示。
+
+
+                   表一：不同目標環境之滲透測試結果摘要
+
+
+
+
+              表二：Metasploitable2-Linux 各服務滲透測試結果
+
+
+
+
+                              62
+                                          Communications_of_the_CCISA
+       Regular Paper
+                                              Vol._32__No._1__Feb._2026
+
+
+
+
+                   表三：HackTheBox 各靶機滲透測試結果
+
+
+
+
+                       表四：VulnHub 各靶機滲透測試結果
+
+
+
+
+4.2.2進行 CVE 資訊詢問
+
+
+  使用者對系統輸入想要瞭解的 CVE 資訊，例如，輸入 CVE 編號查詢，或是詢問產
+品的 CVE 資訊，系統將結合 RAG 資料庫整合給 LLM，LLM 做出整理後回覆給使用者，
+如圖十五、圖十六所示。
+
+
+
+
+                                63
+                                         Communications_of_the_CCISA
+       Regular Paper
+                                            Vol._32__No._1__Feb._2026
+
+
+
+
+                       圖十五：CVE 編號查詢
+
+
+
+
+                       圖十六：產品 CVE 查詢
+
+
+伍、結論
+
+  本研究皆在回應傳統滲透測試高度依賴資安專家、人力成本高且不易擴充的問題。
+隨著網路攻擊手法持續演進，企業與機關往往難以及時更新防禦策略與測試流程，而專
+業滲透測試人力又相對稀缺，導致系統中潛在弱點無法被有效且持續地檢驗。為此，本
+研究導入大型語言模型(Large Language Model, LLM)與 LLM 代理(LLM Agent)，嘗試建
+
+
+                             64
+                                                                 Communications_of_the_CCISA
+            Regular Paper
+                                                                    Vol._32__No._1__Feb._2026
+
+
+
+
+構一套具互動性與自動化的滲透測試輔助系統。
+   本系統整合前端 Web 介面、Flask 後端框架與 Xterm 終端元件，讓使用者能以自
+然語言描述測試目標與需求，由 LLM 代理負責規劃並串接既有的滲透測試工具，依序
+執行偵察、弱點資訊蒐集與攻擊腳本呼叫等步驟。同時，系統結合以 PostgreSQL 建立
+之 CVE 資料庫與 RAG 架構，使大型語言模型能在查詢結果的基礎上進行整理與推論，
+產出包含測試過程、發現弱點與風險說明的滲透測試報告，並提供對應的修復建議。
+   在實驗部分，本研究於 WSL 環境中部署本系統，並以 VMware Workstation 執行
+之 Metasploitable2-Linux 靶機為主要示範案例，另外亦搭配 HackTheBox 與 VulnHub
+等合法線上練習平臺進行多組測試。實驗結果顯示，在既有工具與知識庫配合下，LLM
+代理能夠協助自動化部分偵察與漏洞資訊蒐集流程，減少使用者在多個工具介面間手動
+切換與查表的成本，同時以較易理解的文字整理攻擊步驟與潛在風險。對於具備基礎資
+安背景的使用者而言，本系統可作為規劃與記錄滲透測試流程的輔助工具；對非專業使
+用者而言，則提供了一個在受控環境下初步檢視系統安全性的架構。
+  然而，本研究仍存在若干限制。例如，系統在工具選擇與參數設定上仍需仰賴使用
+者或事先設計的流程，尚未能完全自動化地對各類型目標主機做出最適決策。大型語言
+模型在生成內容時亦可能出現不精確或過度推測的情形，仍需由使用者進行判讀與驗證。
+因此，未來工作可從幾個方向延伸：其一，納入更多類型的安全工具與情境案例，強化
+系統對不
+  同作業系統與服務組合的適應能力；其二，優化 LLM 代理的決策機制與安全防護，
+降低錯誤建議或不當指令的風險；其三，結合資安事件監控或弱點管理平臺，讓本系統
+不僅能輔助單次滲透測試，也能融入組織長期的安全維運流程之中。整體而言，本研究
+初步驗證了結合 LLM 與滲透測試工具的可行性，顯示未來在適當的安全控管下，智慧
+化滲透測試輔助系統有機會在實務場域中扮演愈來愈重要的角色。
+
+
+參考文獻
+
+[1]   I. Isozaki, M. Shrestha, R. Console, and E. Kim, “Towards automated penetration testing:
+      Introducing LLM benchmark, analysis, and improvements,” in Adjunct Proceedings of
+      the 33rd ACM Conference on User Modeling, Adaptation and Personalization (UMAP
+      Adjunct '24), Cagliari, Italy, pp. 404, 2024.
+[2]   Y. Wang, Y. Li, X. Xiong, J. Zhang, Q. Yao, and C. Shen, “DQfD-AIPT: An intelligent
+      penetration testing framework incorporating expert demonstration data,” Security and
+      Communication Networks, vol. 2023, Art. no. 5834434, 2023.
+[3]   G. Deng et al., “PentestGPT: Evaluating and harnessing large language models for
+      automated penetration testing,” in 33rd USENIX Security Symposium (USENIX Security
+      24), Philadelphia, PA, pp. 8-19, 2024.
+
+                                              65
+                                                               Communications_of_the_CCISA
+            Regular Paper
+                                                                  Vol._32__No._1__Feb._2026
+
+
+
+
+[4]   X. Shen et al., “PentestAgent: Incorporating LLM agents to automated penetration
+      testing,” in Proceedings of the 20th ACM Asia Conference on Computer and
+      Communications Security (AsiaCCS), pp. 5-12, 2025.
+[5]   S. P. Laney, “LLM-directed agent models in cyberspace,” M.S. thesis, Dept. Elect. Eng.
+      Comput. Sci., Massachusetts Inst. of Tech., Cambridge, MA, USA, pp. 25-30, 2024.
+[6]   R. Fang, R. Bindu, A. Gupta, and D. Kang, “LLM agents can autonomously exploit one-
+      day vulnerabilities,” arXiv preprint arXiv:2404.08144, pp. 1-13, 2024.
+[7]   M. Xu, H. Wang, J. Liu, Y. Lin, C. Xu, Y. Liu, H. W. Lim, and J. S. Dong, “IntelEX: A
+      LLM-driven attack-level threat intelligence extraction framework,” arXiv preprint
+      arXiv:2412.10872, pp. 1-17, 2024.
+[8]   E. Debenedetti, J. Zhang, M. Balunović, L. Beurer-Kellner, M. Fischer, and F. Tramèr,
+      “AgentDojo: A Dynamic environment to evaluate prompt injection attacks and defenses
+      for LLM agents,” in 38th Conference on Neural Information Processing Systems
+      (NeurIPS 2024) Track on Datasets and Benchmarks, pp. 1-26, 2024.
+
+
+
+
+                                             66
+

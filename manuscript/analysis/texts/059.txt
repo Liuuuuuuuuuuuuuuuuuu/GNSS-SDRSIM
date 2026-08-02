@@ -1,0 +1,551 @@
+                                                             Communications_of_the_CCISA
+                   Regular Paper
+                                                                 Vol. 30 _No. 4   Nov._2024
+
+
+
+
+                      基於後量子密碼學之醫療資訊安全系統設計
+
+                               蔡國裕 1*、林子煒 2、尤婕蓉 3、林玟欣 4
+    1, 3, 4
+              逢甲大學資訊工程學系、2 逢甲大學創能學院、2 逢甲大學資訊總處資訊安全中心
+               1
+                 kytsai@fcu.edu.tw、2 tweilin@fcu.edu.tw、3 d1051210@o365.fcu.edu.tw、
+                                     4
+                                       d1104427@o365.fcu.edu.tw
+
+摘要
+        近年來，受疫情影響，醫療領域被迫加速數位轉型，各醫療院所也因此推動系統智慧
+化，提升醫療服務品質。然而，近期多起資安事件暴露出系統漏洞，包括工作站遭攻擊
+者入侵、內部資料被竄改，嚴重威脅病患隱私與健康安全。此外，隨著量子電腦的興起，
+現行的加密機制可能無法抵禦其強大的計算能力。本研究採用後量子密碼學 (Post-
+Quantum Cryptography, PQC) 中的網格密碼學 (Lattice-based Cryptography) 設計並實作
+身分鑑別與金鑰交換機制。該機制利用使用者的身分識別碼與自設通行碼產生公私鑰，
+無需儲存私鑰，從而降低金鑰被竊取的風險。此外，本方法還可實現資料機密性、會議
+金鑰確認、使用者免存金鑰、雙向身分鑑別，並利用醫療物聯網 (Internet of Healthcare
+Things, IoHT) 進行定期身分鑑別與抗量子攻擊分析等功能。
+
+
+關鍵詞：醫療資訊安全、後量子密碼學、網格密碼學、醫療物聯網
+
+
+
+
+*
+    通訊作者 (Corresponding author.)
+
+                                              1
+                                                                   Communications_of_the_CCISA
+            Regular Paper
+                                                                       Vol. 30 _No. 4   Nov._2024
+
+
+
+
+   Design a Secure Post-Quantum Cryptography-Based Medical
+                       Information System
+
+                    Kuo-Yu Tsai1*, Tzu-Wei Lin2, Jie-Rong You3, Wen-Xin Lin4
+ 1, 3, 4
+         Department of Information Engineering and Computer Science, Feng Chia University,
+  Taiwan, 2i. School, Feng Chia University, Taiwan, 2Information Security Office, Office of
+                      Information Technology, Feng Chia University, Taiwan
+             1
+               kytsai@fcu.edu.tw, 2tweilin@fcu.edu.tw, 3d1051210@o365.fcu.edu.tw,
+                                   4
+                                     d1104427@o365.fcu.edu.tw
+
+Abstract
+  Medical and healthcare sectors have been doing digital transformation recently, and
+COVID-19 accelerated the progress. Digital transformation helps medical and healthcare
+institutes improve quality of services. However, cyber security threats follow because of
+vulnerabilities of information systems, such as data tempering, invasion, etc., and not only
+privacy but life of patient will be in danger. Moreover, modern cryptosystems nowadays may
+not be able to resist attacks from quantum computers in the future. Proposed scheme applies
+lattice-based cryptography, one of the post-quantum cryptography mechanisms, to achieve
+identity authentication and key exchange mechanism. Proposed scheme generates public and
+private key using identifier and password of users, and users do not have to store private key to
+reduce risk of key stolen. Proposed scheme achieves security features, such as confidentiality,
+session key confirmation, mutual authentication, key storing-free, periodically mutual
+authentication of devices of Internet of Healthcare Things, and resisting attacks from quantum
+computers.
+
+
+Keywords: Medical information system, post-quantum cryptography, lattice-based
+cryptography, Internet of Healthcare Things
+
+
+
+
+                                               2
+                                        Communications_of_the_CCISA
+       Regular Paper
+                                            Vol. 30 _No. 4   Nov._2024
+
+
+
+
+壹、前言
+
+  隨著資訊技術的進步，已進入物聯網 (Internet of Things，以下簡稱為 IoT) 時代，
+此技術正改變許多產業及工作領域的運作模式。IoT 透過網路將各種設備與傳感器連接，
+實現資料的收集與交換，從而達到自動化與智慧化管理。在醫療領域，結合 IoT 技術的
+醫療物聯網 (Internet of Healthcare Things，以下簡稱為 IoHT) 已成為提升醫療效率的重
+要工具 [8]。IoHT 技術能夠透過網路測量、傳輸並讀取病患的生理數據，例如護理人員
+使用推車電腦讀取病歷，或透過智慧血壓計測量血壓並將數據回傳至伺服器。然而，便
+利性也帶來資安風險。醫療機構儲存大量敏感資料，包括儀器測量數據、藥物資訊、醫
+療人員資料及病患個人資訊。如果這些資料未經妥善管理，將可能威脅病患的就醫權益，
+甚至危及生命安全。
+  近年來，醫療機構遭受攻擊的事件頻繁發生。2017 年，新北市三峽區的恩主公醫院
+曾遭遇 WannaCry 勒索病毒攻擊 [13]；去年，美國政府資助的牙科及口腔醫療保險服務
+系統遭受嚴重勒索攻擊，導致近 900 萬名病患的個人資訊外洩 [10]。這些事件突顯加
+強資訊保護的迫切性。儘管醫療機構積極構建資訊安全防護系統，IoHT 設備因資源有
+限且防護不足，仍然容易成為攻擊目標。尤其是在傳輸病患敏感資訊時，若缺乏適當的
+身分鑑別與存取權限管理，這些設備將更容易受到攻擊者的侵害。
+  再者，隨著量子電腦技術的逐步成熟，傳統加密方法如 RSA、Diffie-Hellman、橢圓
+曲線密碼系統的安全性正面臨挑戰，因為量子電腦強大的計算能力可能破解這些加密技
+術。為應對這一威脅，後量子密碼學 (Post-Quantum Cryptography，以下簡稱為 PQC) 逐
+漸成為研究的焦點。與現有加密技術相比，PQC 具備更強的安全性，能在現有計算機上
+運行，並具備抵禦量子電腦分析的能力。
+  本研究針對醫療領域的資訊安全問題，提出應用 PQC 技術建構能抵禦量子攻擊的
+安全機制。此機制旨在保護 IoHT 設備的資料傳輸的病患個資，並強化身分鑑別機制，
+確保醫療人員擁有合法的資料存取權限，防止攻擊者利用量子電腦破解 IoHT 設備的敏
+感資訊或醫療資訊系統中的機密資料。本協定可有效防止身分冒用與非法資料洩露，進
+而保障病患資料與隱私的安全。
+
+
+
+貳、文獻探討
+
+   本章針對醫療資訊系統安全、後量子密碼學、網格密碼學進行探討。
+
+
+2.1 醫療資訊系統安全
+
+   隨著資訊科技的進展，無論是 5G/6G 網路抑或是 IoT，皆促使醫療資訊系統不斷
+
+                            3
+                                               Communications_of_the_CCISA
+        Regular Paper
+                                                   Vol. 30 _No. 4   Nov._2024
+
+
+
+
+進步，譬如電子健康病歷 (Electronic Health Record，以下簡稱為 EHR) 的發展。EHR 是
+一種電子化的健康紀錄系統，用於集中管理與儲存患者的醫療及健康相關資訊，取代傳
+統的紙本病歷，提供有效、便捷且安全的方式記錄、分享及存取患者的醫療數據。2003
+年，學者 Wang 等人進行一項針對電子健康病歷的成本效益分析，結果顯示 EHR 系統
+的使用不僅可以降低醫療機構的營運成本，還能提升醫療服務品質與效率 [11]。然而，
+現今醫療資訊系統亦帶來諸多挑戰，包括資料管理、即時監控、系統架構等，而這些挑
+戰皆會影響醫療照護品質 [5][8][9]。於此同時，醫療資訊系統資料隱私安全相關議題也
+受到重視，而醫療資訊系統結合 IoT 的相關應用與安全議題，更是引起學術與實務的關
+注 [1][3][4][5]。
+   現今的醫療資訊環境中，病人越來越有意願使用穿戴式裝置進行自我健康管理，諸
+如智慧手錶、智慧手環等，此類穿戴式裝置被稱為 IoHT 設備。IoHT 設備不僅幫助使
+用者進行自我健康管理，亦可以傳送生理監測資料至合作的醫療院所，醫療人員可藉此
+追蹤與監控使用者的身體健康狀況。在 IoHT 環境中所傳送的資料，對使用者而言是機
+敏資料，因此如何維護 IoHT 環境的安全性成為極其重要的議題。
+
+
+2.2 後量子密碼學
+
+
+   量子電腦的發展將會對資訊安全的維護帶來重大挑戰。根據 IBM 最新公告，預計
+在 2025 年實現超過 4000 量子位元的量子電腦 [12]，密碼學家因此開始關注其潛在風
+險。現行加密方法如 RSA、Diffie-Hellman、橢圓曲線密碼系統皆可能會被量子電腦使
+用 Shor 演算法破解。為了應對量子電腦的威脅，PQC 被視為可以抵擋量子電腦的攻擊
+而受到重視。學術界已深入研究 PQC 領域，並於 2006 年舉辦了首次後量子密碼學大
+會 (PQCrypto)。PQC 逐漸成為學術界的焦點，吸引許多研究機構投入該領域的研究 [6]。
+    PQC 因難以被量子電腦破解，能在現有計算機上運行，且可實作公開金鑰系統與數
+位 簽 章 系 統 ， 具 有 實 作 上 的 便 利 性 [6] 。 PQC 可 分 為 網 格 密 碼 學 (Lattice-Based
+Cryptography)、編碼密碼學 (Code-Based Cryptography)、多變數密碼學 (Multivariate
+Cryptography)、雜湊密碼學 (Hash-Based Cryptography) 及超奇異橢圓曲線同源密碼學
+(Supersingular Elliptic Curve Isogeny Cryptography)。在量子計算威脅下，PQC 為資訊安
+全提供了比傳統密碼學演算法更強的保障，並能為各行各業構建更可靠的安全系統 [6]。
+
+
+2.3 網格密碼學
+
+
+  網格密碼學是基於尋找特定向量的數學難題，可應用於產生公私鑰、進行身分鑑別
+與數位簽章。與其他加密方法相比，網格密碼學所產生的金鑰相對較短，特別適合用於
+資源有限的 IoT 設備 [7]。其定義為在 n 維空間中，透過 n 個基向量的任意線性組合
+形成的點的集合，這些點具有規律性且離散分佈，如圖一所示。其數學定義如下：
+
+                                 4
+                                                        Communications_of_the_CCISA
+         Regular Paper
+                                                             Vol. 30 _No. 4     Nov._2024
+
+
+
+
+                         圖一：Lattice 圖示
+
+
+   ⚫   基向量組合
+                           B ={b1 , b2 , b3 , …, bn }                               (1)
+   ⚫   Lattice
+                           L = L(B) ={∑ni=1 ci bi :ci ∈Z}                           (2)
+   ⚫   基向量所圍出的空間
+                                        1   1 n                 1         1
+                           P(B) = B∙[- 2 , 2 ) = {∑ni=1 αi βi : - 2 ≤ αi ≤ 2}       (3)
+
+   ⚫   每個點 (v) 與其對應的 P(B) 組成此 n 維空間
+                           Rn = ⋃vϵL (v + P(B))                                     (4)
+    網格密碼學的安全性建立在矩陣與向量相關的數學難題之上，透過尋找特定向量或
+點來實現加解密過程。學者 Chaudhary 等人對現有的基於網格的公鑰加密系統 (Lattice-
+based Public Key Cryptosystem，LB-PKC) 進行探討 [2]，其中包括本研究使用的容錯學
+習問題 (Learning With Errors，以下簡稱為 LWE) 及其衍生的加解密與身分鑑別技術。
+LWE 透過增加干擾值提升計算困難度，藉以提高安全性，取 n 維方陣A ∈ Zn×n               q ，n 維向
+量 (s, e, B(s, e, B ∈ Znq ))，其中 e 為一極小值作為干擾值，最後將 (A, B) 設為公鑰，s 設
+為私鑰。其公式如下：
+                                   B=A×s+e                   (5)
+    學者 Chaudhary 等人研究這些技術的安全性，並評估其在 IoT 設備上運行的可行
+性與性能表現 [2]。
+
+
+
+參、本研究提出之協定
+
+  本研究的協定共分為五個階段：初始化階段、使用者註冊階段、IoHT 設備註冊階
+段、使用者登入階段及 IoHT 設備鑑別階段。在用戶端，使用者負責註冊並登入系統以
+
+                                  5
+                                         Communications_of_the_CCISA
+      Regular Paper
+                                             Vol. 30 _No. 4   Nov._2024
+
+
+
+
+查詢個人病歷資料；在設備端，IoHT 設備需進行註冊，並與醫院伺服器進行雙向鑑別與
+資料傳輸。符號說明如表一所示。
+
+
+                             表一: 符號表
+                 符號               定義
+                  AX   X 產生的矩陣，為公開參數
+                  eX   X 產生的向量，為一極小秘密參數
+                  BX   X 產生的向量，為公開參數
+                  U    使用者
+                  S    伺服器
+                   I   IoHT
+                 PKX   X 的公鑰
+                 SKX   X 的私鑰
+                 KXY   X 與 Y 的會議金鑰
+                 IDX   X 的身分識別碼
+                 PWX   X 的通行碼
+                  rX   X 產生的隨機亂數
+
+
+3.1 初始化階段
+
+
+  伺服器 S 需要使用身分識別碼 IDS 與隨機產生的通行碼 PWS ，透過雜湊函數產生
+公私鑰並儲存於資料庫中，以便後續對使用者 U 與 IoHT 設備 I 進行身分鑑別及保護訊
+息傳遞。本階段伺服器 S 執行步驟如下。
+  步驟一：隨機產生通行碼 PWS 並計算 SKS 。
+                   SKS = Hash(IDS ||PWS )  (6)
+  步驟二：隨機產生亂數eS 並計算 (BS , PKS ) 後，儲存 (PKS , SKS )。
+                  BS = IDS × SKS + eS                             (7)
+                  PKS = (IDS , BS )                               (8)
+
+
+3.2 使用者註冊階段
+
+
+  使用者 U 在醫療資訊系統的註冊介面輸入基本資料與身分識別碼 IDU ，並自行設
+定通行碼 PWU 。伺服器 S 根據使用者 U 輸入的 IDU 與通行碼 PWU ，經由雜湊函數產
+生公私鑰，並將公鑰儲存於資料庫中。註冊完成後，使用者 U 可使用身分識別碼 IDU
+與通行碼 PWU 登入 EHR，查閱個人病歷資料。相關流程如圖二所示。詳細步驟如下。
+  步驟一：使用者 U 將 (IDU , PWU ) 傳送給伺服器 S。
+  步驟二：伺服器 S 收到 (IDU , PWU ) 後計算 SKU 。
+                       SKU = Hash(IDU ||PWU )  (9)
+                             6
+                                          Communications_of_the_CCISA
+       Regular Paper
+                                              Vol. 30 _No. 4   Nov._2024
+
+
+
+
+   步驟三：伺服器 S 隨機產生亂數eU 並計算 (BU , PKU ) 後，儲存 PKU 。
+                   BU = IDU × SKU + eU                             (10)
+                   PKU = (IDU , BU )                               (11)
+
+
+
+
+                       圖二：使用者註冊階段
+
+
+3.3 IoHT 設備註冊階段
+
+
+   IoHT 設備 I 隨機產生通行碼 PWI 並連同身分識別碼 IDI 傳送至伺服器 S，伺服器
+S 收到後透過雜湊函數產生公私鑰，將公鑰儲存於資料庫，並將私鑰回傳至 IoHT 設備
+I，以便後續進行與伺服器 S 的身分鑑別。相關流程如圖三所示。詳細步驟如下。
+   步驟一：IoHT 設備 I 隨機產生通行碼 PWI 後將 (IDI , PWI ) 傳送給伺服器 S。
+   步驟二：伺服器 S 收到 (IDI , PWI ) 後計算 SKI 。
+                         SKI = Hash(IDI ||PWI )      (12)
+   步驟三：伺服器 S 隨機產生亂數 eI 並計算 (BI , PKI )。
+                   BI = IDI × SKI + eI                             (13)
+                   PKI = (IDI , BI )                               (14)
+   步驟四：伺服器 S 傳送 SKI 給 IoHT 設備 I 儲存，伺服器 S 儲存 PKI 。
+
+
+
+
+                            7
+                                        Communications_of_the_CCISA
+       Regular Paper
+                                            Vol. 30 _No. 4   Nov._2024
+
+
+
+
+                       圖三：IoHT 設備註冊階段
+
+3.4 使用者登入階段
+
+
+  使用者 U 登入時，首先輸入身分識別碼 IDU 與通行碼 PWU 並計算私鑰 SKU，接
+著將IDU 使用伺服器 S 的公鑰 PKS 加密後傳送至伺服器 S 進行驗證。伺服器 S 解密並
+確認無誤後，產生隨機亂數 rS 與會議金鑰 KSU，並使用使用者的公鑰 PKU 加密後傳
+送給使用者 U。使用者 U 使用私鑰 SKU 解密，得到隨機亂數 rS 與會議金鑰 KSU。然
+後，將隨機亂數 rS 經過雜湊函數計算出雜湊值 Hash(rS ) 並回傳伺服器 S。伺服器 S 使
+用隨機亂數 rS 計算雜湊值，並與使用者 U 回傳的雜湊值 rS 比對，若相同，則鑑別成
+功。相關流程如圖四所示。詳細步驟如下。
+  步驟一：使用者 U 輸入 (IDU , PWU ) 後計算 SKU 如算式(9)與 CU，並將 CU 傳送
+給伺服器 S。
+                       CU = PKS (IDU )              (15)
+  步驟二：伺服器 S 收到 CU 後解密得到 IDU ' 並檢查。
+                    IDU ' = SKS (CU )                            (16)
+  步驟三：伺服器 S 隨機產生亂數 rS 與會議金鑰 KSU，並計算 CS 後傳給使用者 U。
+                   CS = PKU (rS ||KSU )     (17)
+  步驟四：使用者 U 收到 CS 後解密得到 (rS ',KSU ')，並計算 HU 後傳送給伺服器 S。
+                    (rS '||KSU ') = SKU (CS )     (18)
+                    HU = Hash(rS ')               (19)
+  步驟五：伺服器 S 收到 HU 後驗證 HU 。若相同，則鑑別成功。
+                    HU ?= Hash(rS )                              (20)
+
+
+
+
+                             8
+                                                  Communications_of_the_CCISA
+       Regular Paper
+                                                      Vol. 30 _No. 4   Nov._2024
+
+
+
+
+                        圖四：使用者登入階段
+
+3.5 IoHT 設備鑑別階段
+
+
+   IoHT 設備 I 註冊完成後，會定期與伺服器 S 進行雙向身分鑑別，以防止 IoHT 設備
+I 或醫院伺服器 S 遭到冒用。首先，伺服器 S 對 IoHT 設備進行身分鑑別，伺服器 S 產生
+隨機亂數與會議金鑰，並將兩者使用 IoHT 設備 I 的公鑰加密後傳送至 IoHT 設備 I。
+IoHT 設備 I 用私鑰解密，獲得隨機亂數與會議金鑰，隨後將隨機亂數透過雜湊函數產生
+雜湊值，並隨機產生新的亂數。然後，IoHT 設備 I 將新的隨機亂數與雜湊值用伺服器的
+公鑰加密後傳送回伺服器。伺服器解密後，獲得雜湊值與 IoHT 設備 I 產生的隨機亂數，
+並將產生的隨機亂數進行雜湊，兩個雜湊值比對相同則驗證透過。接著，IoHT 對伺服器
+進行身分鑑別。伺服器 S 將 IoHT 設備 I 傳送的隨機亂數進行雜湊計算並傳回 IoHT 設備
+I。IoHT 設備 I 同時對自己的驗證碼產生雜湊值，兩者進行比對，若相同，則鑑別成功。
+相關流程如圖五所示。詳細步驟如下。
+    步驟一：伺服器 S 隨機產生亂數 rS 與會議金鑰 KSI ，並計算 CS 後傳給 IoHT 設
+備 I。
+                      CS = PKI (rS ||KSI )      (21)
+  步驟二：IoHT 設備 I 收到 CS 後解密得到 (rS ', KSI ') 。
+                       (rS '||KSI ')= SKI (CS )                            (22)
+  步驟三：IoHT 設備 I 隨機產生亂數 rI 、計算 HI 與 CI ，並傳送 CI 給伺服器 S。
+                     HI = Hash(rS ')              (23)
+                     CI = PKS (rI ||HI )          (24)
+  步驟四：伺服器 S 收到 CI 後解密得到 (rI ', HI ') 並驗證 HI '。
+                    (rI '||HI ')= SKS (CI )                                (25)
+
+                                 9
+                                                 Communications_of_the_CCISA
+          Regular Paper
+                                                     Vol. 30 _No. 4   Nov._2024
+
+
+
+
+                             HI ' ?= Hash(rS )                            (26)
+  步驟五：伺服器 S 計算 HS 後傳給 IoHT 設備 I。
+                    HS = Hash(rI ')                                       (27)
+  步驟六：IoHT 設備 I 收到 HS 後驗證 HS 。若相同，則鑑別成功。
+                       HS ?= Hash(rI )                                    (28)
+
+
+
+
+                          圖五：IoHT 設備鑑別階段
+
+
+
+肆、安全性分析
+
+4.1 機密性
+
+
+    在使用者登入階段中，使用者 U 使用公鑰PKS 加密使用者的身分識別碼IDU 後傳送
+CU 至伺服器 S，而伺服器驗證成功後，隨機產生亂數rS 與會議金鑰KSU，並使用使用者的
+公鑰PKU 加密後，將CS 傳送給使用者。當攻擊者攔截所有傳送訊息時，如果攻擊者欲解
+密取得IDU 、rS 或KSU時，由於攻擊者沒有私鑰，則攻擊者無法在多項式時間恢復加密的
+資訊。在 IoHT 設備 I 與伺服器 S 進行雙向身分鑑別流程中，伺服器 S 利用 IoHT 設備 I
+之公鑰PKI 加密產生CS ，當 IoHT 設備 I 驗證成功後，利用伺服器 S 之公鑰PKS 加密產生
+CI。當攻擊者攔截所有傳送訊息時，如果攻擊者欲解密取得rI 、rS 或KSI 時，由於攻擊者
+沒有私鑰，則攻擊者無法在多項式時間恢復加密的資訊。
+
+                                   10
+                                           Communications_of_the_CCISA
+       Regular Paper
+                                               Vol. 30 _No. 4   Nov._2024
+
+
+
+
+4.2 會議金鑰確認
+
+
+    在身分鑑別過程中，所傳送的資料包含會議金鑰。在使用者 U 登入過程中，使用者
+U 回傳HU，而伺服器 S 經由HU ?= Hash(rS ) 確認使用者 U 所接收的會議金鑰KSU是正確。
+在 IoHT 設備 I 與伺服器 S 進行雙向身分鑑別鑑別流程中，IoHT 設備 I 回傳CI ，伺服器
+S 解密經由HI ' ?= Hash(rS ) 確認 IoHT 設備 I 所接收的會議金鑰KSI 是正確。
+
+
+4.3 使用者免存私鑰
+
+
+  金鑰產生過程採用雜湊函數，使用者 U 輸入身分識別碼IDU 與通行碼PWU ，進而產
+生私鑰SKU = Hash(IDU ||PWU )，因此使用者 U 不需要儲存私鑰，只需記得自己所設定的
+(IDU , PWU )，提高私鑰的安全性與使用者的方便性。
+
+
+4.4 雙向身分鑑別
+
+
+  IoHT 設備鑑別階段採用雙向身分鑑別機制，確保 IoHT 設備 I 與醫院伺服器 S 間的
+通訊安全。IoHT 設備 I 回傳CI 給伺服器，伺服器 S 解密取得(rI ', HI ') 並驗證HI '確認 IoHT
+設備 I 的身分；而伺服器 S 回傳HS ，IoHT 設備 I 經由HS ?= Hash(rI ) 確認伺服器 S 的身
+分。
+
+
+4.5 IoHT 定期身分鑑別
+
+  所設計的協定中，IoHT 設備 I 可以定期與伺服器 S 進行身分鑑別，以持續確保系統
+的安全性。此動態鑑別方法可提升系統抵禦持續性威脅的能力。
+
+
+4.6 抗量子分析
+
+
+  所設計的協定採用網格密碼學，不僅可應對當前的安全需求，更為未來可能出現的
+量子計算攻擊提供強而有力的防禦機制。在金鑰產生、加密及解密過程中，皆為基於網
+格密碼學的困難度，確保即使在量子計算普及後，系統的核心加密機制仍能保有安全性。
+
+
+
+伍、結論
+
+   本研究針對醫療領域中數位化轉型所面臨的資安挑戰，提出一套基於 PQC 的解決
+
+                              11
+                                                                   Communications_of_the_CCISA
+            Regular Paper
+                                                                       Vol. 30 _No. 4   Nov._2024
+
+
+
+
+方案。探討隨著 IoHT 設備的普及，在資料保護方面所面臨的安全議題。採用 PQC 中的
+網格密碼學，設計並實作能夠有效抵抗量子電腦分析的安全協定。的研究成果主要包括
+兩個方面：用戶端及設備端。在用戶端，本研究利用雜湊函數產生公私鑰並進行身分鑑
+別機制，使用者不需要儲存私鑰。為了確保 IoHT 設備端，設計雙向身分鑑別機制，防
+止攻擊者假冒 IoHT 設備或伺服器。
+
+
+[誌謝]
+
+
+本研究部份成果由國科會 (計畫編號 MOST 112-2634-F-005-001-MBK 與 MOST 113-
+2634-F005-001-MBK) 支持。
+
+
+
+參考文獻
+
+[1] S. J. Bhasha and P. Sunita, “An IoT-based body area network in medical care system:
+    Related challenges and issues,” International Journal of Innovative Technology and
+    Exploring Engineering, 2019.
+[2] R. Chaudhary, G. S. Aujla, N. Kumar, and S. Zeadally, “Lattice-based public key
+    cryptosystem for Internet of things environment: Challenges and solutions,” IEEE Internet
+    Things Journal, vol. 6, no. 3, pp. 4897–4909, 2019.
+[3] S. A. Chaudhry et al., “An anonymous device to device access control based on secure
+    certificate for Internet of medical things systems,” Sustainable Cities and Society, vol. 75,
+    p. 103322, 2021.
+[4] S. A. Chaudhry et al., “A lightweight authentication scheme for 6G-IoT enabled maritime
+    transport system,” IEEE Transactions on Intelligent Transportation Systems, vol. 24, no.
+    2, pp. 2401–2410, 2023.
+[5] M. Chen, J. Yang, J. Zhou, Y. Hao, J. Zhang, and C.-H. Youn, “5G-smart diabetes: Toward
+    personalized diabetes diagnosis with healthcare big data clouds,” IEEE Communications
+    Magazine, vol. 56, no. 4, pp. 16–23, 2018.
+[6] Y.-J. Chen, C.-L. Hsu, T.-W. Lin, and J.-S. Lee, “Design and evaluation of device
+    authentication and secure communication system with PQC for AIoT environments,”
+    Electronics (Basel), vol. 13, no. 8, 2024.
+[7] T. M. Fernández-Caramés, “From pre-quantum to post-quantum IoT security: A survey on
+    quantum-resistant cryptosystems for the Internet of things,” IEEE Internet of Things
+    Journal, vol. 7, no. 7, pp. 6457–6480, 2020.
+[8] C.-L. Hsu and T.-W. Lin, “ID-based proxy signature with key-insulated scheme for
+
+                                               12
+                                                                  Communications_of_the_CCISA
+            Regular Paper
+                                                                       Vol. 30 _No. 4   Nov._2024
+
+
+
+
+     portable healthcare devices in 5G-IoHT,” Journal of Internet Technology, vol. 9, 2024.
+[9] T.-W. Lin and C.-L. Hsu, “FAIDM for medical privacy protection in 5G telemedicine
+     systems,” Applied Sciences, vol. 11, no. 3, 2021.
+[10] B. Toulas, “MCNA dental data breach impacts 8.9 million people after ransomware attack,”
+     Bleeping Computer. URL: https://www.bleepingcomputer.com/news/security/mcna-
+     dental-data-breach-impacts-89-million-people-after-ransomware-attack/ ( 存 取 時 間 ：
+     2024/11/08)
+[11] S. J. Wang et al., “A cost-benefit analysis of electronic medical records in primary care,”
+     The American Journal of Medicine, vol. 114, no. 5, pp. 397–403, 2003.
+[12] IBM，“IBM 公布最新實用量子發展路線圖：2025 年推出超過 4,000 量子位的系統”，
+     URL: https://taiwan.newsroom.ibm.com/2022-05-10-IBM-2025-4,000 ( 存 取 時 間 ：
+     2024/11/08)
+[13] ETtoday 新聞雲，“恩主公醫院淪陷！「勒索病毒」入侵醫療推車電腦：檔案已鎖碼”，
+     URL: https://www.ettoday.net/news/20170514/924318.htm (存取時間：2024/11/08)
+
+
+[作者簡介]
+   蔡國裕先生 2009 年畢業於國立臺灣科技大學資訊管理系博士班，現於逢甲大學資
+訊工程學系擔任副教授，並兼任逢甲大學創能學院資訊學中心主任。主要研究領域為區
+塊鏈應用、物聯網應用與安全、行動裝置應用開發、電子商務應用，目前主要研究方向
+為電子貨幣、智能合約、物聯網之遠端居家照護應用、Android App 保護等。近年執行之
+相關計畫與物聯網及長照應用相關，希冀能經由資通訊技術之發展，協助解決未來長照
+發展可能面臨之相關議題。
+    林子煒先生分別於 2013 年與 2021 年取得長庚大學資訊管理系碩士學位與企業管理
+研究所博士班博士學位，自 2021 年 8 月起擔任逢甲大學創能學院助理教授，並於 2022
+年 8 月起兼任逢甲大學資訊總處資訊安全中心主任。研究領域包括資訊安全、網路安全、
+密碼學、物聯網應用安全、雲端運算應用安全、醫療資訊系統、健康照護系統、行動商
+務、人工智慧等。
+    尤婕蓉小姐與林玟欣小姐目前皆為逢甲大學資訊工程學系學生，主要接觸與研究領
+域為後量子密碼學，並應用於醫療資訊安全領域以及遠端照護系統安全保護。
+
+
+
+
+                                              13
+

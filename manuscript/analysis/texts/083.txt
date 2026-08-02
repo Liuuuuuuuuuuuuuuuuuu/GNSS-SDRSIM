@@ -1,0 +1,1151 @@
+                                                       Communications_of_the_CCISA
+             Regular Paper
+                                                          Vol._32__No._1__Feb._2026
+
+
+
+
+             基於人格導向理論之社交工程攻擊談判系統設計
+
+                             高誌鴻 1、高譽庭 2、周兆龍 2,3*
+1
+    敏實科技大學智慧車輛與能源系、2 逢甲大學資通安全碩士學位學程、3 逢甲大學資訊
+                                      工程學系
+     1
+       oakhc888@o365.mitust.edu.tw、 M1416803@o365.fcu.edu.tw、3clchou@fcu.edu.tw
+                                   2
+
+
+
+摘要
+
+  人性弱點 (Human Vulnerabilities) 已取代技術漏洞成為資安外洩的主因，導致企業與
+政府即便投入巨額預算強化防火牆，防禦體系仍顯脆弱。此現象源於社交工程攻擊的典
+範轉移，攻擊者不再單純挖掘技術漏洞，而是鎖定「使用者」進行心理操縱，誘導其執
+行不當操作或洩露敏感資訊。深刻解析犯罪者的心理動機與行為模式，是建構主動防禦
+體系、實現「知己知彼」的關鍵。社交工程是一場心理與行為的博弈，駭客利用恐懼、
+貪婪或權威服從等本能，將網路攻擊提升至人機互動的層面。因此，唯有精準掌握受害
+者與攻擊者的心理特質與行為脈絡，方能有效從被動修補轉向主動防禦，建構具備韌性
+的人因防線。
+  本研究證實大五人格特質 (Big Five Personality Traits) 與 Cialdini 說服力法則之間
+存在顯著的關聯性，透過建立兩者的易感程度矩陣，能有效預測不同特質使用者較易遭
+受的社交工程攻擊類型。如文獻研究指出「宜人性」較高者，對互惠、喜好和社會認同
+等策略展現較高的易感性。本研究分析包含九大類駭客的攻擊特徵，將其與受測者的人
+格進行對應，以找出特定的易感路徑，並提出社交工程攻擊模擬談判系統，將原本脆弱
+的人性環節轉化為具備韌性的智慧防護體系，為遭遇網路攻擊的使用者提供合適的解決
+方案。
+
+
+關鍵詞：人性弱點、社交工程、大五人格特質、Cialdini 說服力法則、社交工程攻擊
+模擬談判系統
+
+
+
+
+*
+    通訊作者 (Corresponding author.)
+
+                                        1
+                                                                    Communications_of_the_CCISA
+            Regular Paper
+                                                                       Vol._32__No._1__Feb._2026
+
+
+
+
+ Design of a Negotiation-Based Social Engineering Attack System
+            Grounded in Personality-Oriented Theory
+
+                     Chih-Hong Kao1, Yu-Ting Kao2, Chao-Lung Chou2, 3*
+ 1
+   Department of Intelligent Vehicle and Energy, Minth University of Science and Technology
+    2
+      Master’s Program of Information and Communication Security, Feng Chia University
+    3
+      Department of Information Engineering and Computer Science, Feng Chia University
+      1
+        oakhc888@o365.mitust.edu.tw, 2M1416803@o365.fcu.edu.tw, 3clchou@fcu.edu.tw
+
+Abstract
+    Cybersecurity architecture remains inherently fragile despite substantial investments in
+technical defenses such as firewalls. This persistent vulnerability arises because human
+weaknesses—rather than technical flaws—have become the primary drivers of contemporary
+security breaches. In today’s landscape, social engineering has shifted the attack surface from
+systems to users, with adversaries leveraging psychological manipulation to induce
+inappropriate actions or the disclosure of sensitive information. Since social engineering is
+fundamentally a contest of psychology and behavior, attackers exploit innate human tendencies
+such as fear, greed, and obedience to authority, transforming cyber intrusions into sophisticated
+forms of human–computer interaction. Consequently, the development of resilient,
+human‑centric security frameworks requires a rigorous understanding of both attackers’ and
+victims’ psychological traits and behavioral patterns. Only through such insight can
+cybersecurity strategies transition from reactive remediation to proactive defense, thereby
+operationalizing the principle of “know your enemy and know yourself.”
+    This study demonstrates a significant association between Big Five personality (FFM) traits
+and Cialdini’s principles of persuasion. By constructing a susceptibility matrix that maps
+personality dimensions to persuasive mechanisms, the proposed framework effectively predicts
+the types of social engineering attacks to which individuals with distinct trait profiles are most
+vulnerable. Consistent with prior literature, individuals high in agreeableness exhibit greater
+susceptibility to persuasion strategies grounded in reciprocity, liking, and social proof. Building
+on this foundation, the study analyzes the behavioral characteristics of nine major hacker
+archetypes and systematically maps these attack patterns onto participants’ personality profiles
+to identify trait‑specific vulnerability pathways. Furthermore, this study proposes a social
+engineering attack simulation and negotiation system that operationalizes these mappings
+within an interactive framework. Through this integrative approach, inherently vulnerable
+human factors are transformed into adaptive, human‑centric defense mechanisms in cyberattack
+scenarios.
+
+
+
+                                                2
+                                                            Communications_of_the_CCISA
+           Regular Paper
+                                                               Vol._32__No._1__Feb._2026
+
+
+
+
+Keywords: Human Vulnerabilities, Social Engineering, Big Five Personality Traits
+(FFM), Cialdini's Principles of Influence, Social Engineering Attack Simulation and
+Negotiation System
+
+
+
+
+                                           3
+                              Communications_of_the_CCISA
+       Regular Paper
+                                 Vol._32__No._1__Feb._2026
+
+
+
+
+壹、前言
+
+  當前防禦體系雖在技術面投入巨資，卻往往忽略駭客如何精準操弄人性弱點來進行
+社交工程滲透。網路犯罪的威脅已從單純的個人隱私洩漏演變為跨國界、多層次的社會
+安全危機，並足以癱瘓國家經濟體系並動搖數位社會的信任根基 [1]。這種無所不在的
+攻擊反映了當代資訊社會的脆弱性，駭客的動機不再侷限於技術挑戰，而是融合了經濟
+利益追求、政治意識形態訴求 (Hacktivism) 乃至對個人價值的實現需求 [2]。
+
+
+1.1 研究動機
+
+
+  近年來，攻擊者善於操控人性的信任傾向、權威服從、時間壓力與情緒反應等心理
+特徵，透過精心設計的話術與情境建構，使受害者在看似合理的互動中主動交出關鍵資
+訊或做出錯誤決策 [3]。研究者觀察到，真正決定社交工程攻擊成敗的關鍵，不僅在於
+系統是否安全，更在於人是否具備辨識與抵禦心理操控的能力。此種以心理操作為核心
+的攻擊模式，突顯出「人」本身即為資安體系中最脆弱卻也最重要的環節。
+
+
+1.2 研究背景
+
+
+  駭客選擇社交工程策略的背後動機多元，從心理層面觀之，相關研究指出部分攻擊
+者在行動過程中所追求的不僅是物質回報，更在於證明自身技術實力與說服力 [4]。若
+能深入解析其心理運作原理與行為模式，將有助於理解駭客行動邏輯，並補強技術防禦
+之盲點。然現有研究多集中於社交工程案例分析與技術防範，但對其背後心理機制與行
+為模式的系統化探索仍顯不足 [5]，尤其對於人性弱點的防範機制相對薄弱，導致社交
+工程攻擊屢見不鮮。
+  更進一步而言，社交工程不僅是一種攻擊技術，更可視為結合信任建構、溝通策略
+與心理說服機制的決策運作框架 [6]。科技始終來自於人性，研究社交工程不僅是對駭
+客行為的解讀，也為網路安全提供了嶄新的防護框架。基於上述背景，本研究旨在深入
+探討社交工程策略的心理機制與駭客行為模式，並設計一套以談判策略為核心的駭客行
+為模擬模型，為資安防禦提供更具前瞻性的理論基礎與實務應用。
+
+
+1.3 研究目的
+
+
+  本研究旨在建構一套具預測能力且兼具實務應用價值的駭客行為分析框架，以心理
+機制解析為基礎，結合資料建模與談判策略設計，強化使用者對社交工程攻擊之辨識、
+預警與應對能力，進而提升整體人因防護的穩健性。
+  首先聚焦於駭客行為背後之動機，深入剖析其在規劃與執行社交工程攻擊時的內在
+
+                       4
+                                      Communications_of_the_CCISA
+       Regular Paper
+                                         Vol._32__No._1__Feb._2026
+
+
+
+
+驅動因素，以及其如何影響目標個體的認知評估與決策歷程。研究將探討包括對權威體
+制的挑戰傾向、對經濟利益的理性權衡，以及透過技術展現與操控他人所獲得的自我價
+值感需求。藉由系統性回顧動機組成、風險評估模式與策略選擇邏輯，本研究得以更全
+面地掌握駭客攻擊行為的形成脈絡。
+  其次整合心理學理論架構與資料分析技術，將語言特徵、互動歷程與策略轉換模式，
+發展為可量化的風險指標系統，為使用者提供早期風險預警與決策輔助支持，使資安防
+禦由傳統的事後回應與補救模式，轉向事前辨識、即時監測與預防導向之動態防護機制。
+  最後結合心理學、資訊安全與行為科學等跨領域知識，建構兼具理論深度與實務應
+用價值的整合性研究架構。透過跨領域理論融合與模型化，本研究預期為人因風險之預
+測、評估與防禦策略設計提供系統化且可持續發展的基礎。
+
+
+貳、文獻探討
+
+2.1 研究目的
+
+
+    社交工程本質上可被理解為一種以心理操控為核心的攻擊形式，其主要目的在於透
+過說服與影響，使受害者自發性地採取對攻擊者有利的行動 [7]。依據 Aldawood 等人
+[8] 的界定，社交工程係指運用特定技術手段，透過操縱個人心理與行為，使其洩露敏
+感資訊的間接攻擊方式。該定義特別強調社交工程的「行為操縱」本質，指出其核心不
+在於技術層面的突破，而在於對目標對象進行心理影響，促使受害者產生攻擊者預期之
+行為反應。
+  而根據本國學者方建鈞 [9] 的研究，社交工程具有以下幾項關鍵特徵：
+  1. 心理操控 (Psychological manipulation)：攻擊者常透過人性的天生傾向作為攻擊
+     槓桿，例如互惠義務、社會認同或對權威的服從，引導受害者降低警覺或直接配
+     合要求。
+  2. 偽裝與蒙蔽 (Disguise and deception)：包括冒充真實身份(如內部人員)、仿真網
+     站或系統介面，營造可信的攻擊情境，使受害者誤信其合法性。
+  3. 情境誘導 (Contextual triggering)：透過設計緊急、稀缺或高報酬的情境(如限時
+     通知、中獎訊息)，迫使受害者在壓力下做出不理性決策。
+  4. 跨媒體執行 (Cross-media execution)：社交工程可透過多種媒介進行，包括電子
+     郵件、社交媒體、語音通話、即時訊息、甚至實體 USB 裝置等。
+  為了進一步釐清社交工程的本質與內涵，學術界與實務領域提出了多種定義觀點，
+從資訊安全、社會心理學乃至人因工程等不同視角加以詮釋。如表 1 彙整了中英文文獻
+中對於社交工程的主要定義，呈現其核心概念與關鍵特徵，藉此為後續研究奠定理論基
+礎與分析架構。
+
+
+
+                           5
+                                                Communications_of_the_CCISA
+         Regular Paper
+                                                   Vol._32__No._1__Feb._2026
+
+
+
+
+                       表一：社交工程定義表(研究者整理)
+     序號      作者            定義內容
+     1       胡統善 [10]      社交工程是一種心理操縱技巧，攻擊者利用人
+                           類的信任、好奇心、恐懼、貪婪等心理特徵來
+                           騙取重要資訊或非法獲得存取權限。
+     2       Wang     等 人 社交工程攻擊通常針對人們的心理弱點，例如
+             [11]          好奇心、恐懼心、對權威的尊重等，以引誘或
+                           脅迫受害者進行某些行為。
+     3       Schaab 等 人 社交工程是一種現代定義的攻擊方式，通過利
+             [12]          用網路技術和策略來獲取資訊和消息，同時也
+                           涉及人際關係 中交流的方式。
+     4       Hermansson 和 社交工程即為利用眾人疏於防範的詭計讓人
+             Ravne [13]    們掉入陷阱，而此陷阱主要以交談、欺騙與假
+                           冒等等不當方式來取得大眾與企業的資料與
+                           機密。
+     5       Laribee [14]  利用人性的弱點並透過偽裝技術設法進行詐
+                           騙或侵害。
+     6       Kak [15]      透過人性的弱點，藉由人類的人際互動關係，
+                           利用偽騙手法進行詐騙及侵害。
+     7       陳嘉玫 [16]      社交工程是利用人性的弱點進行詐騙，是一種
+                           非「全面」技術性的資訊安全攻擊方式，藉由
+                           人際關係的互動進行犯罪行為。
+
+
+  儘管不同學者對社交工程提出了多元詮釋與界定，但無論強調說服技巧、信任建構，
+或聚焦於間接操控與資訊誘導，其共同點皆指向「以人為突破口」的策略本質，即透過
+影響認知判斷與決策歷程，使目標對象在不自覺中配合攻擊者的意圖。攻擊者通常會透
+過以下階段發動社交工程攻擊 [17]：
+  1. 調查 (Investigation)：攻擊者透過公開資料或社群媒體蒐集目標的數位系統與生
+     活習慣，目的是找出潛在漏洞並客製化攻擊面，使後續詐騙更具說服力 。
+  2. 計畫 (Planning)：基於蒐集的資訊制定策略，旨在擴大攻擊成效並降低被發現的
+     風險，包括選擇具體的攻擊手段，如釣魚連結、身分冒用或詐騙電話 。
+  3. 聯 絡 (Contact) ： 攻 擊 者 利 用 電 子 郵 件 (Phishing) 、 語 音 (Vishing) 或 簡 訊
+     (Smishing) 聯絡目標，是最關鍵的階段，攻擊者完全依賴心理操縱技術來建立信
+     任，藉此說服受害者採取行動 。
+  4. 執行 (Execution)：最後階段，攻擊者獲取登入憑證、銀行資料等敏感資訊，或
+     在系統植入惡意軟體 。
+  綜合上述可知，社交工程之所以難以防範，不僅因其手法多元、滲透途徑靈活，更
+根源於人類心理的可被操弄性。因此，強化使用者對社交工程手法的認知與心理防衛意
+識，是建立有效資安防護機制不可或缺的一環。這些定義之間的差異，對本研究具有重
+                                  6
+                               Communications_of_the_CCISA
+     Regular Paper
+                                  Vol._32__No._1__Feb._2026
+
+
+
+
+要啟發意義。部分觀點偏重個體層次的心理操縱機制，強調認知偏誤、情緒影響與說服
+歷程；另一些則從組織管理與制度脆弱性切入，關注權限配置、資訊流通與內部控制不
+足等結構性因素。
+  因此，若僅從單一面向理解社交工程，往往難以完整掌握其運作全貌。將社交工程
+視為一個涵蓋行為科學、心理機制與組織情境等多重構面的整合性概念，有助於建構更
+全面的分析框架。此種跨層次視角不僅能探討個體在情境壓力下的決策脆弱性，也能檢
+視組織文化、資安教育與制度設計如何影響員工的風險知覺與警覺程度。
+
+
+2.2 常見的駭客行為動機
+
+
+  駭客攻擊行為的分類一直是網路安全領域的重要研究方向。透過對攻擊者動機與心
+理特質的系統化分析，不僅有助於理解其行為模式，也能為預測模型建構與防禦策略設
+計提供理論基礎。McBrayer [18] 提出了駭客分類的典型框架，將駭客分為技術驅動型、
+利益驅動型與理想驅動型，並詳細探討了各類駭客行為背後的心理特徵。此分類不僅從
+外顯行為區分攻擊者，更強調其內在動機與價值取向。
+  其中，技術驅動型駭客通常以挑戰技術極限、突破系統防護或驗證自身能力為主要
+動機。他們往往具備高度的問題解決傾向與技術好奇心，對系統漏洞本身的探索過程即
+構成其主要滿足來源。相較之下，利益驅動型駭客則以經濟報酬為核心目標，行為模式
+較具策略性與計算性，常結合社交工程、勒索軟體或資料販售等方式以最大化獲利。至
+於理想驅動型駭客，則多與政治立場、社會議題或價值信念相關，其攻擊行為往往帶有
+象徵意義，例如揭露特定組織資訊或破壞特定系統以表達立場，具有明確的意識形態取
+向。
+   Chng 等人 [19] 在既有分類基礎上，進一步從動機心理層面提出更細緻的七大動機
+分類，分別為好奇心、經濟利益、名聲、復仇、娛樂、意識形態與性衝動。此分類顯示，
+駭客行為並非單一理性決策結果，而是多重心理需求交織的產物。例如，好奇心與娛樂
+動機常見於早期技術探索者；名聲動機則與社群認同與自我效能感密切相關；復仇動機
+可能源於個人不滿或組織衝突；而意識形態動機則反映價值信念的極化與群體認同的強
+化。性衝動相關動機則多涉及隱私侵害或騷擾行為，反映部分攻擊行為與衝動控制或人
+格特質之關聯。
+  整體而言，從三類宏觀分類到七類細緻動機分類的演進，顯示駭客行為研究已逐漸
+由單純技術視角，轉向結合心理學與行為科學的跨領域分析框架。此種多層次分類方式，
+對於建立駭客行為預測模型與設計個人化防禦機制具有重要意義，也為後續將人格特質
+與攻擊策略進行關聯建構提供理論依據。
+
+
+
+
+                      7
+                                     Communications_of_the_CCISA
+        Regular Paper
+                                        Vol._32__No._1__Feb._2026
+
+
+
+
+                     表二：駭客種類表(本研究整理)
+                        基於動機驅動的分類
+         經濟型駭客            意識形態型駭客          聲望型駭客
+  通常使用加密數據或鎖定系 推廣特定的政治、宗教或 渴望在駭客圈內建立聲
+  統要求使用者支付贖金，追 社會觀點，鎖定明確目標 譽或認可，通常會選擇高
+  求經濟利益最大化，從事非 進行攻擊，並要求受害者 難度目標進行攻擊，並在
+  法活動以牟利 [20]。          遵守特定條件而非僅僅 攻 擊 後 公 開 技 術 手 段
+                        支付贖金 [21]。   [22]。
+                        基於策略選擇的分類
+         合作型駭客             強制型駭客           混合型駭客
+  選擇與企業、組織或個人合 通過時間壓力或威脅，迫 同時使用正面誘因與負
+  作，負責找出並突破網路與 使受害者聽從命令。所使 面威脅手段，並根據受害
+  系統中的漏洞，以確保資訊 用的策略涉及權威身分 者的反應來動態調整策
+  掌 握 在 合 法 所 有 者 手 中 的假扮來縮短受害者的 略，透過建立受害者的期
+  [23]。                 思考時間，提高攻擊成功 待感，提升對攻擊指令的
+                        的機率 [20]。    順從 [22]。
+                        基於心理操控的分類
+        恐懼操控型駭客           希望操控型駭客        分化操控型駭客
+  利用人類對威脅的感知來操 會提供支付贖金後能快 在攻擊時會試圖孤立目
+  控 行 為 決 策 來 增 加 心 理 壓 速恢復電腦系統的承諾， 標，限制外部干預，如專
+  力，強調受害者可能遭受的 並在攻擊過程中表現出 家或執法機構的建議，通
+  負面後果 [21]。            友好或專業態度，如指導 過直接溝通操控受害者
+                        支付流程 [23]。   心理，降低其判斷能力
+                                     [21]。
+
+
+  為了使一般網路使用者能更容易且清楚地辨認出駭客的類型，本研究在整合既有文
+獻基礎上，將駭客行為進行系統性重構，從「動機驅動」、「策略選擇」與「心理操控」
+三個主要面向加以分類與說明。此三面向不僅對應駭客行為的內在動因、外在操作方式
+與互動心理機制，也有助於建立一套兼具理論深度與實務辨識性的分析架構，使一般使
+用者能從不同層次理解攻擊行為的本質。而每個面向底下又可細分為三種子類型的駭客，
+如表 2。這些分類使研究者能從行為驅動力的角度更全面地理解駭客行為，為網路安全
+防禦體系提供實證支持，並幫助營運人員在系統和網路遭受攻擊時採取適當的應對措施。
+
+
+2.3 Cialdini 說服力法則
+
+
+  Cialdini [24] 提出社交影響的六大心理原則，為理解社交工程攻擊策略提供了基礎
+理論架構，分別為：
+  1. 權威 (Authority)：人們天生傾向於相信具有權威地位或專業背景的人，這種心理
+     根源於社會結構中的角色分工與從眾機制。當某人穿著制服、擁有頭銜、具備專
+
+                          8
+                                    Communications_of_the_CCISA
+     Regular Paper
+                                       Vol._32__No._1__Feb._2026
+
+
+
+
+    業證書或受到廣泛尊敬時，他們的建議或命令更容易被視為可信且應遵從的。例
+    如，在醫療情境中，即使醫師的建議與個人原本的看法相左，大多數人仍會聽從，
+    因為醫師象徵著專業與正確。同樣地，在網路詐騙中，詐騙者常冒充警察、銀行
+    職員或律師等權威角色，以此降低對方防備心。
+ 2. 互惠 (Reciprocity)：互惠原則是社會互動中的一項基本規則，當人接受到來自他
+    人的幫助、禮物或好處時，會產生一種心理上的義務感，期望將來能回報對方。
+    這種心理不僅存在於個人關係中，也常被廣泛運用於行銷與說服策略上。例如，
+    推銷員在推銷產品前會先提供免費樣品或諮詢，讓顧客感覺「欠了人情」，因而
+    更容易接受購買建議。這種策略在慈善募款、商業合作與社交工程攻擊中皆可見
+    其影響力。
+ 3. 一致性 (Commitment & Consistency)：人們傾向維持自我形象的一致性，當一個
+    人做出承諾或公開表態某種立場後，便會傾向於採取與之相符的行為，以維護自
+    我認同與他人眼中的可信形象。例如，一旦某人簽署了支持環保的連署書，他往
+    後更可能參與相關活動或選擇環保產品。這原則也被運用於詐騙情境中，騙徒可
+    能先以小要求讓對方答應(如填寫問卷)，接著逐步提高要求，使受害者難以中途
+    拒絕。
+ 4. 喜好 (Liking)：人們更容易接受來自自己喜歡的人或與自己相似的人所提出的建
+    議。這種偏好可能來自對方的外貌吸引力、幽默感、共同興趣或友善互動等。商
+    業上，推銷員會努力與顧客建立良好關係，提升自身親和力，以提高成功率。社
+    交工程中，詐騙者可能以熟人語氣搭話或建立虛擬友誼，使目標對其降低戒心，
+    更容易接受誘導或洩漏資訊。
+ 5. 社會證明 (Social Proof)：當人們對某項決策感到不確定時，會傾向觀察並模仿他
+    人的行為作為判斷依據。這種「看別人怎麼做」的心理依賴，在群體行為與公共
+    反應中尤其明顯。例如，餐廳門口大排長龍容易吸引更多顧客前往；網頁上顯示
+    「已有上千人購買此產品」也能提升潛在買家的信任感與購買意願。在詐騙手法
+    中，騙徒可能偽造眾多受害人或推薦者的證詞，讓人誤以為這是普遍且可信的選
+    擇。
+ 6. 稀缺性 (Scarcity)：人類對於「稀有」或「即將失去」的事物具有天生的反應傾
+   向，會感到焦慮與迫切，進而促進行動。當資訊、商品或機會被標示為「限時限
+   量」「即將售罄」時，人們更容易做出衝動性決策。這種原理背後的動力來自演
+   化心理學，因為稀有資源往往意味著價值。詐騙者利用此點，可能製造「帳號即
+   將被凍結」「限時優惠只剩一名額」等情境，讓受害者不經深思即採取行動。
+
+  這六項原則常被駭客或詐騙者有系統地整合進社交工程攻擊腳本中，使其具備高度
+欺騙性與說服性，提使受害者上鉤的機率。駭客攻擊行為的關鍵，在於「理解人類慣性」
+與「掌控社會互動節奏」
+          ，而非單純倚賴技術手段。因此資訊安全應結合心理學與社會學
+視角，建構更全面的防禦機制。
+                         9
+                                   Communications_of_the_CCISA
+       Regular Paper
+                                      Vol._32__No._1__Feb._2026
+
+
+
+
+  社交工程不僅是資訊科技下的詐騙行為，更是一種針對人性與心理弱點設計的社會
+操作藝術。而人格特質作為個體對外界刺激反應的內在結構，在理解使用者資訊安全行
+為與攻擊防禦能力方面，具有高度的理論價值與應用潛力。
+
+
+2.4 大五人格模型 (FFM)
+
+
+  社交工程不僅是資訊科技下的詐騙行為，更是一種針對人性與心理弱點設計的社會
+操作藝術。而人格特質作為個體對外界刺激反應的內在結構，在理解使用者資訊安全行
+為與攻擊防禦能力方面，具有高度的理論價值與應用潛力。
+  大五人格模型 (Five-Factor Model, FFM) 之所以在當代人格心理學中獲得廣泛認可，
+關鍵在於其理論結構兼具穩定性與嚴謹性。首先，在跨時間層面，大量縱貫研究顯示，
+五大人格特質在個體生命歷程中具有高度的相對穩定性。儘管隨著成長與社會角色轉換，
+平均水準可能出現發展性變化，但在個體間的相對排序上，特質結構仍維持顯著一致，
+顯示其具備可預測與可追蹤的特性。其人格模型由開放性、盡責性、外向性、宜人性和
+神經質所組成，結合文獻 [25] [26] 對其人格特質的描述如下。
+  開放性 (Openness to Experience) 主要描述個體對新奇經驗、抽象思考與多元價值
+觀的接納程度。此特質高者通常具備豐富的想像力、強烈的好奇心與高度的創造傾向，
+樂於探索未知領域，並對新觀點與新體驗抱持開放態度。他們不僅願意嘗試不同的生活
+方式與思維模式，也傾向以較少刻板評價的方式看待他人與世界。
+  相較之下，開放性較低者則可能更傾向於傳統、熟悉與結構明確的環境，偏好既有
+規範與既定做法。值得注意的是，開放性並不等同於智力本身，而是反映個體對智性探
+索與觀念多樣性的心理傾向。其核心在於「對經驗的開放」           ，包括對思想、情緒、價值與
+感官體驗的接納程度。因此，開放性可被視為一種促進創新思維與多元理解的基礎人格
+資源，在創造力發展、跨文化理解與問題解決能力等層面均扮演重要角色。
+  盡責性 (Conscientiousness) 主要反映個體在自我管理、目標追求與責任承擔上的穩
+定傾向。高盡責性者通常表現出誠實可靠、做事有條理、重視細節與守時守信的特質。
+他們在行為上傾向整潔規律，能夠妥善規劃時間與資源，並以高度自律完成既定任務。
+在動機層面上，盡責性高的人往往具備明確的目標導向與成就需求，願意為長期成果付
+出持續努力。他們行事謹慎，傾向於在決策前充分評估風險與後果，因此較少衝動行為。
+  此外，盡責性亦與規範遵循與道德責任感密切相關。高盡責性個體通常尊重制度、
+遵守規則與程序，並重視自身承諾的一致性。他們對「責任」與「義務」具有較高心理
+權重，因此在團隊合作或社會角色履行上較為可靠。相較之下，盡責性較低者可能在計
+畫性、自律性或任務持續性方面表現較弱。
+  外向性 (Extraversion) 主要描述個體在社交互動、情緒表達與刺激需求上的傾向。
+高外向性者通常較容易體驗正向情緒，如興奮、愉悅與熱情，並傾向從人際互動與外在
+活動中獲得能量與滿足感。在行為層面上，外向性高的人通常喜歡與他人合作與互動，
+
+                         10
+                                          Communications_of_the_CCISA
+       Regular Paper
+                                             Vol._32__No._1__Feb._2026
+
+
+
+
+展現出善於交際、健談、自信與主動表達的特質。他們在人群中較為自在，樂於參與團
+體活動，並傾向在社交場合中扮演主動或領導角色。此外，他們往往精力充沛、行動迅
+速，對環境刺激反應敏銳，因此在需要快速決策或高互動性的情境中表現突出。
+  然而，外向性亦包含一定程度的衝動性與支配傾向。部分高外向者可能因追求刺激
+或即時回饋，而在決策上較少延遲評估；同時，在團體互動中，他們也可能展現較強的
+影響力或主導慾望。相較之下，外向性較低者(內向傾向)則偏好較低刺激的環境，較重
+視深度思考與小規模互動，並從獨處或安靜活動中恢復能量。
+  親和力 (Agreeableness) 主要反映個體在人際互動中的態度與價值取向。高親和力
+者通常表現出寬容、體貼與富有同理心的特質，能夠理解並回應他人的情緒與需求。他
+們在人際關係中傾向採取合作而非競爭的策略，重視和諧與互信，並努力維持良好的互
+動氛圍。
+  高親和力者對他人抱持基本的信任感，傾向相信與自己互動的人多半具有善意與誠
+實動機，因此在人際情境中較少採取防衛或懷疑的態度。相較之下，親和力較低者可能
+較為競爭、懷疑或直接，在人際關係中更重視個人利益或原則立場，而非關係維繫。需
+要強調的是，親和力並非單純的「好相處」       ，而是一種穩定的人際取向特質，涉及信任傾
+向、合作意願與對他人動機的基本評價模式。
+  神經質 (Neuroticism) 之概念通常與情緒穩定性 (Emotional Stability) 相對。高神經
+質者較容易體驗各種負向情緒，例如焦慮、憂鬱、擔憂、尷尬與內疚等，且對壓力與威
+脅訊號較為敏感。在面對不確定情境或潛在風險時，他們往往傾向預期負面結果，較容
+易產生悲觀思考或過度反芻。
+  然而，神經質並非僅具有負面意涵。其核心在於「情緒反應敏感度」較高，這種特
+質在某些情境中亦可能帶來優勢，例如提高風險警覺性或促使個體更謹慎地評估潛在威
+脅。相較之下，神經質程度較低者通常情緒較為穩定，面對壓力時能維持較平衡的心理
+狀態，較少出現強烈負向情緒反應。
+
+2.5 不同人格特質對說服力法則的易受度
+
+
+   大五人格模型 (Big Five Personality Traits) 於社交工程研究領域中亦展現出重要的
+貢獻價值。Huseynov 和 Kose 的研究 [27] 指出，
+                                「盡責性 (conscientiousness) 」高的個
+體，傾向展現更強的自我控制與風險評估能力，從而在面對釣魚攻擊時具備較佳的防禦
+能力。他們的發現與 Darwish 等人 [28] 以及 Parrish 等人 [29] 的結果相互呼應，皆
+支持高盡責性可有效降低個體在社交工程攻擊中的脆弱性。這表明具備高盡責性的人通
+常更謹慎行事，並擁有良好的資訊判斷能力，能主動避免潛在的安全風險。
+  然而，在「外向性 (extraversion) 」對社交工程攻擊的影響方面，文獻間呈現出顯
+著的歧異性。Alseadoon 等人 [30] 發現，外向性高的個體由於更積極主動地與他人互
+動，容易對陌生訊息產生信任感，從而增加其成為釣魚攻擊受害者的機率。相對地，Halevi
+
+                             11
+                                                   Communications_of_the_CCISA
+         Regular Paper
+                                                      Vol._32__No._1__Feb._2026
+
+
+
+
+等人 [31] 與 Pattinson 等人 [32] 的研究則顯示，外向者在與人互動過程中，反而展現
+出更佳的資訊警覺性與應對能力，能夠有效識別社交工程手法並避免受害。這些結果的
+矛盾顯示，外向性對資訊安全行為的影響可能會受到情境因素或文化背景的調節，例如
+攻擊的呈現方式、受試者所處的社交環境，或先前的資安教育經驗，皆可能導致研究結
+果的異質性。
+  針對「宜人性 (agreeableness) 」的探討，Srivastava 等人 [33] 與 Modic 與 Lea [34]
+的研究均指出，高宜人性者因傾向相信他人與避免衝突，即便在缺乏資訊的情境下仍容
+易採取順從行為，因此更易成為釣魚攻擊的目標。此類個體在面對偽裝成權威或情感訴
+求的訊息時，常缺乏懷疑與核實的習慣，進而提升其被操弄的風險。儘管亦有研究指出
+高宜人性與高外向性個體在人際互動上表現積極，可能具備一定的社交敏感度與防禦能
+力，大部分研究結果顯示，這兩種特質若未伴隨足夠的資安認知，反而可能促使個體對
+惡意訊息快速回應，無形中成為促使攻擊成功的助力。
+     Uebelacker 與 Quiel [35] 所 提 出 的 「 社 交 工 程 人 格 框 架 (Social Engineering
+Personality Framework, SEPF) 」亦為理解人格特質與社交工程策略之間的互動提供了系
+統性架構。該框架整合了 Cialdini 的影響力六原則，並將其對應至五大人格特質，藉以
+說明不同人格傾向在面對社交工程操控時的心理反應與行為傾向。如表 3 為對應各人格
+特質與其易受影響的社交工程策略，以及心理傾向與可能行為反應之整理。
+     綜合 SEPF 的觀點可知，個體在社交工程攻擊情境中的反應並非單一維度可解釋，
+而是人格特質與操控策略相互作用的結果。人格特質不僅影響個體對訊息的情感反應與
+認知評估，也決定其對社會線索(如權威、喜好、互惠等)的敏感度與應對傾向。此種交
+互影響的理解有助於未來發展個人化的資安教育方案與行為介入策略。例如，對高外向
+性者則可著重於社交平台上識別偽裝身份的能力；對高開放性者則需強化資訊驗證能力
+的養成。未來資安干預策略應考慮人格結構作為基礎變項，發展針對性更強、回應性更
+高的防禦教育與行為模擬系統，從根本強化使用者對社交工程的心理防禦力。
+  綜觀相關研究成果，個體的人格特質會深刻影響其在資訊判斷、防禦反應與社交情
+境中的脆弱性，個體的人格特質在面對資訊威脅時，扮演著關鍵性的中介角色，不僅影
+響其對訊息的認知評估與風險辨識能力，也深刻左右其防禦反應的即時性與有效性。由
+此可見，個體在資訊安全脆弱性上的差異，並非僅來自技術知識的缺乏，更根源於其人
+格結構所形成的認知偏好與行為傾向。
+
+
+參、本研究提出之系統架構
+
+3.1 系統架構
+
+
+  在當前社交工程日益情境適配化 (Context-adapted) 的背景下，傳統僅聚焦於單一
+技術防禦機制或特定人格變項的分析範式，已不足以解釋個體在複雜說服策略下所表
+
+                                    12
+                                       Communications_of_the_CCISA
+      Regular Paper
+                                          Vol._32__No._1__Feb._2026
+
+
+
+
+現出的易感性 (Susceptibility) 差異。 有鑑於此，本研究提出一套「理論建構—模型預
+測—系統實作」之三層整合式研究架構，旨在跨越心理學與資訊科學的學術壁壘，將
+大五人格理論之心理特徵、Cialdini 說服策略之操控邏輯，與機器學習演算法預測能力
+深度耦合。透過建立量化之易感性矩陣，本研究不僅在理論層面整合了人格與說服力
+法則間的交互作用機制，更在實務層面定義了可驗證、可重製的社交工程風險預測系
+統。下圖 1 為本研究之研究架構。
+
+
+      表三：人格特質與社交工程策略與行為反應之對照表(研究者整理)
+    人格特質                易受影響的社交工 心理傾向與行為反應
+                        程策略
+    外向性 (Extraversion) 社 會 認 同 (Social 喜歡建立人際關係、追求
+                        Proof)           社交接納；對友善語氣與
+                                         「他人都這麼做」的訊息
+                                         容易產生認同與信任，進
+                                         而忽略風險訊號。
+    宜人性                 互惠               傾向信任他人、避免衝
+    (Agreeableness)     (Reciprocity)、喜好 突、維持和諧；面對善意
+                        (Liking)、社會認同 或權威角色較難拒絕，容
+                        (Social Proof)   易因順從而落入社交工
+                                         程陷阱。
+    盡責性                 互惠               強調秩序與責任，重視任
+    (Conscientiousness) (Reciprocity)、承諾 務完成；在強調一致性或
+                        與一致性             來自上級的請求中，可能
+                        (Commitment &    因責任感而忽略審慎思
+                        Consistency)、權威 考，貿然執行危險指令。
+                        (Authority)
+    開放性                 互惠               喜好新奇與多樣經驗，對
+     (Openness)         (Reciprocity)、稀缺 新資訊保持開放；易受新
+                        性 (Scarcity)、喜好 穎誘餌吸引，若缺乏驗證
+                        (Liking)         習慣，可能在探索中落入
+                                         攻擊陷阱。
+    神經質 (Neuroticism) 權 威 (Authority) 、 情緒敏感、焦慮高；在壓
+                        稀缺性 (Scarcity)   力下易衝動反應，如面對
+                                         威脅性訊息(凍結帳戶、
+                                         法律責任)時，可能倉促
+                                         行動。但部分高神經質者
+                                         可能也因焦慮提升警覺
+                                         性，對陌生訊息保持懷疑
+                                         與迴避。
+
+
+
+                           13
+                                                   Communications_of_the_CCISA
+         Regular Paper
+                                                      Vol._32__No._1__Feb._2026
+
+
+
+
+          談判模擬系統設計                   使用機器學習模型預測人格特質於社交工程
+
+          C. 系統設計層                        B. 理論建構層
+
+
+
+
+   將人格特質轉換為可計算之          將攻擊談判策略轉換為可計算
+                                                     建構核心影響力矩
+                              A. 理論建構層
+
+
+                            圖一：系統架構圖
+
+
+3.2 理論建構層
+
+
+    本系統的原始輸入數據構建於大五人格模型之心理測評基準上。為了確保模型運算
+的穩定性與不同受試者間的可比性，系統將個體在五大性格向度：開放性 (Openness, O)、
+盡責性 (Conscientiousness, C)、外向性 (Extraversion, E)、宜人性 (Agreeableness, A) 以
+及神經質 (Neuroticism, N) 的原始量表得分，轉化為標準化的人格特徵向量 X，如公式
+(1) 所示。在預處理階段，系統採用 Z-score 標準化，將五個人格維度映射至統一的數
+值空間。向量 X 不僅代表了個體穩定的行為特質傾向，更作為後續易感性映射矩陣的核
+心特徵輸入，旨在量化人格心理特徵與社交工程說服法則間的深層關聯。
+                                𝑂
+                                𝐶
+                             X= 𝐸                                      (1)
+                                𝐴
+                               [𝑁]
+
+
+    本系統的運算輸出為一個六維的說服易感性向量 S，用以量化受試者對於 Cialdini
+六大說服法則的抵禦性強弱。向量 S 的對應如公式 (2) 所呈現，每個輸出分量 S_i 的
+數值範圍經過歸一化處理，介於 [0, 1] 之間。數值愈趨近於 1，代表受試者在該特定
+說服策略下的心理易感度愈高，即遭受此類社交工程攻擊時產生順從行為
+(Compliance) 的風險愈大。此向量不僅作為社交工程攻擊模擬談判系統系統生成自適
+
+                                   14
+                                                         Communications_of_the_CCISA
+         Regular Paper
+                                                            Vol._32__No._1__Feb._2026
+
+
+
+
+應對話腳本的決策依據，更是後續產出「個人化防禦建議」的量化指標，使資安訓練
+能從模糊的通案宣導轉化為精準的風險標定。
+                    𝑆𝑎𝑢𝑡ℎ
+                     𝑆𝑟𝑒𝑐
+                     𝑆𝑠𝑐𝑎𝑟
+                S=                  (2)
+                      𝑆𝑙𝑖𝑘
+                   𝑆𝑐𝑜𝑚𝑚𝑖𝑡
+                  [ 𝑆𝑠𝑜𝑐𝑖𝑎𝑙 ]
+
+其中𝑆𝑎𝑢𝑡ℎ :權威 (Authority)，𝑆𝑟𝑒𝑐 :互惠 (Reciprocity)，𝑆𝑠𝑐𝑎𝑟 :稀缺性 (Scarcity)，𝑆𝑙𝑖𝑘 :喜好
+(Liking)，𝑆𝑐𝑜𝑚𝑚𝑖𝑡 : 承諾與一致性 (Commitment and Consistency)，𝑆𝑠𝑜𝑐𝑖𝑎𝑙 :社會認同 (Social
+Proof)。
+    本研究之核心預測邏輯建立於多變量線性回歸 (Multivariate Linear Regression) 的
+數學架構之上，旨在透過實證獲得的迴歸係數，定義人格特質對說服法則易感性的貢
+獻度。具體推論如公式 (3)。
+
+                                 S=𝑾𝒊𝒋 X+b                                         (3)
+
+
+    X 為標準化後的人格特徵輸入向量，S 為預測之易感度輸出向量。核心參數矩陣 W
+被定義為影響力權重矩陣，矩陣中的每一個元素𝑊𝑖𝑗 代表了第 j 個人格向度對第 i 種說
+服法則的影響力，其數值直接源自文獻實驗中觀測到的標準化迴歸係數 [35] [36] [37]。
+根據實證數據，本研究建立各項易感性分量之推論如公式 (4) 至公式 (9) 所示。
+
+                             𝑆𝑎𝑢𝑡ℎ = 0.18𝐶 + 0.13𝑁 + 𝜀                             (4)
+
+
+  權威 (Authority)：受盡責性 (C) 與神經質 (N) 正向驅動，反映出高盡責者對體制
+的尊重及高神經質者對違規風險的焦慮。
+
+                             𝑆𝑟𝑒𝑐 = 0.15𝐶 − 0.10𝐴 + 0.12𝑂 + 𝜀                      (5)
+
+
+  互惠 (Reciprocity)：採跨文化樣本之平均權重，考量盡責性 (C) 與開放性 (O) 之
+正向影響，及宜人性 (A) 在特定樣本下表現出的負相關性。
+
+                             𝑆𝑠𝑐𝑎𝑟 = 0.18𝑁 + 0.16𝑂 + 𝜀                             (6)
+
+
+  稀缺性 (Scarcity)：顯著受神經質 (N) 與開放性 (O) 驅動，體現了對損失的厭惡與
+對獨特性的追求。
+
+                                     15
+                                                         Communications_of_the_CCISA
+         Regular Paper
+                                                            Vol._32__No._1__Feb._2026
+
+
+
+
+                              𝑆𝑙𝑖𝑘 = 0.20𝐴 + 0.15𝑂 + 𝜀                             (7)
+
+
+    喜好 (Liking)：主要由宜人性 (A) 與開放性 (O) 決定，符合社交偏好理論。
+
+                              𝑆𝑐𝑜𝑚𝑚𝑖𝑡 = 0.20𝐶 + 𝜀                                  (8)
+
+
+    承諾與一致性 (Commitment and Consistency)：SEPF (Social Engineering Personality
+Framework) 理論指出，個體之盡責性 (C) 與之易受度呈現正向關聯。
+
+                              𝑆𝑠𝑜𝑐𝑖𝑎𝑙 = 0.12𝐴 + 0.10𝐸 + 𝜀                          (9)
+
+
+    社會認同 (Social Proof)：根據社會心理學之演繹推論，該法則之易感性與宜人性
+(A) 及外向性 (E) 具備高度的情境匹配性。
+    本研究將各項實證迴歸係數與理論推論權重整合，構建出核心影響力矩陣 W，該矩
+陣實現了從五維人格特徵空間到六維說服法則易感性空間的線性映射。其數學表達式如
+公式 (10) 所展示：
+
+                              0   0.18 0     0   0.13
+                             0.12 0.15 0 −0.10     0
+                         W=  0.15  0    0  0.20    0                             (10)
+                             0.16  0     0     0  0.18
+                              0   0.20   0     0    0
+                            [ 0    0   0.10 0.12    0 ]
+
+
+  本研究透過人格特徵向量𝑋與說服易感性向量𝑆之數學化建構，建立起一套由心理測
+評資料驅動之量化預測框架。透過多變量線性回歸模型所形成之影響力矩陣 𝑊，系統
+得以將抽象的人格結構轉換為具體且可計算的風險指標，使人格特質與社交工程說服策
+略之間的潛在關聯獲得形式化表達。此一線性映射不僅提供理論假設之實證驗證基礎，
+也為後續模型優化與非線性擴展預留彈性空間。
+
+
+3.3 模型預測層
+
+    而為精確捕捉人格特質與說服法則之間的關聯，本研究將初始線性模型演進為基於
+Sigmoid 函數的非線性映射模型。其數學形式定義如下公式 (11) 所示：
+
+                                 𝑆 = 𝜎(𝑊𝑖𝑗 𝑋 + 𝑏)                                 (11)
+
+
+
+                                       16
+                                                 Communications_of_the_CCISA
+       Regular Paper
+                                                     Vol._32__No._1__Feb._2026
+
+
+
+
+            1
+其中，𝜎(𝑥) = 1+𝑒 −𝑥。透過 Sigmoid 函數𝜎(𝑥)，系統確保所有輸出的易感度數值嚴格限
+
+制在[0, 1] 區間內，解決了純線性模型在極端人格得分下可能出現的數值發散問題。以
+此改良後之非線性映射模型為訓練基礎，本研究使用 之機器學習模型，最終建議模型
+架構如 (12) 所示。
+
+                       𝑆 = 𝜎(𝑊𝑖𝑗 𝑋 + 𝑄(𝑋 ⊗ 𝑋) + 𝑏)                        (12)
+
+
+其中𝑄(𝑋 ⊗ 𝑋)代表某一人格交互組合對某一說服策略之影響強度，以捕捉人格間之交
+互作用，例如高盡責性與高神經質的交乘作用，會顯著放大個體對權威施壓的易感性。
+    為進一步提升預測之穩定性與泛化能力，本研究引入 XGBoost 多輸出回歸 (Multi-
+output Regression) 模型作為預測引擎之核心。XGBoost 係基於梯度提升決策樹 (Gradient
+Boosted Decision Trees) 的優化演算法，模型具備優異的結構性特徵，能有效填補傳統統
+計模型之不足。
+    相較於線性模型需手動設定交互項 (Interaction terms)，XGBoost 具備自動捕捉人格
+變項間非線性關係的能力，例如模型可同時處理高盡責與高神經質所產生的權威放大效
+應，能精確描繪複雜的心理剖面。 此外，XGBoost 提供可解釋性的特徵得分，能明確
+標定哪些人格特質對特定說服策略最具預測效力。這不僅能驗證先前推論之權重矩陣之
+正確性，更能挖掘出潛在的、未被文獻記載的心理脆弱性特徵。
+
+
+3.4 系統實作層
+
+
+  在完成理論建構與模型預測層之數學推導與機器學習訓練後，本研究進一步將風險
+預測模型整合至社交工程攻擊模擬談判系統模擬談判生成系統中，使人格風險映射不僅
+停留於統計推論層面，而能轉化為具情境動態適配能力的實際訓練工具。使用者首先透
+過標準化之大五人格心理測評工具取得原始量表分數，系統依據公式 (1) 進行 Z-score
+標準化後，生成五維人格特徵向量 𝑋。該向量隨即輸入至預測模型 (公式 (12) )，產生
+六維說服易感度向量 𝑆。此步驟完成後，系統即形成個體之「心理風險輪廓圖」  ，並依據
+六項易感度數值之排序結果，判定該受試者最可能受影響之說服策略類型。例如，若
+𝑆𝐴𝑢𝑡ℎ𝑜𝑟𝑖𝑡𝑦 與 𝑆𝐶𝑜𝑚𝑚𝑖𝑡𝑚𝑒𝑛𝑡 分數顯著高於其他維度，系統將優先啟動以權威壓力與承諾一
+致性操弄策略為核心的攻擊情境。
+     在模擬談判過程中，社交工程攻擊模擬談判系統 系統結合易感度向量 𝑆 與即時互
+動回應分析結果，動態調整攻擊策略強度與腳本內容。當使用者在對談中展現抗拒傾向
+時，系統會依據其人格風險結構選擇對應升壓策略，此種動態適配機制，使模擬情境不
+再為靜態腳本，而是基於人格風險向量與即時行為反應的雙重驅動模型，形成近似真實
+社交工程攻擊的壓力遞增過程。
+
+                                 17
+                                          Communications_of_the_CCISA
+       Regular Paper
+                                             Vol._32__No._1__Feb._2026
+
+
+
+
+  訓練結束後，系統根據最終易感度向量 𝑆 與對話行為紀錄，生成個人化防禦建議報
+告，例如，若系統判定個體在權威壓力下易出現順從行為，則建議中將強調「雙重驗證
+程序」及「延遲決策機制」等具體行為策略，使防禦建議不再停留於抽象提醒，而轉化
+為可操作之行為準則。
+
+
+肆、系統功能模組設計
+
+   首為落實理論模型之實務應用，本研究建構一套結合 LLM (大語言模型) 技術的互
+動式社交工程攻擊模擬談判系統。不同於傳統靜態、通用的資安訓練，該系統核心理念
+在於「以攻促防」，透過自動化生成嵌入 Cialdini 說服法則的談判框架，讓受試者在互動
+過程中識別自身的人格弱點。藉由從通用型轉向個人化的教育路徑，社交工程攻擊模擬
+談判系統 旨在提升使用者在面對高壓力攻擊情境下的心理韌性。其核心技術架構與功
+能模組規劃如下。
+
+
+4.1 LLM 基礎之「駭客模擬對談功能」(LLM-based Attacker Simulator)
+
+
+  本平台建構一套具備「自動化威脅模擬 (Automated Threat Simulation)」能力之大型
+語言模型 (LLM) 模組，用以重現真實駭客在社交工程攻擊中的對話邏輯與策略演進過
+程。該模組並非僅生成固定腳本，而是透過情境建模與策略決策機制，模擬攻擊者在互
+動過程中的思考路徑，包括建立信任、降低警戒、施加壓力與引導決策等階段，使整體
+對話更貼近真實攻擊場景。
+  在內容生成層面，系統可產出語意流暢、語法正確且具高度情境一致性的社交工程
+訊息與對談內容，避免傳統訓練教材中常見的語病或過度簡化問題，進而提升模擬真實
+度。此外，模組會結合使用者之大五人格 (FFM) 特徵向量，分析其潛在心理弱點與決
+策傾向，並據此發動「自適應攻擊 (Adaptive Attack)」
+                                 。例如，對高宜人性者強化情感連
+結與互惠訴求，對高神經質者施加時間壓力與威脅暗示，或對高開放性者設計具創新誘
+惑的情境，使攻擊策略呈現動態調整與精準匹配的特性。
+  此種模擬對談機制的核心價值，在於將抽象的資安教育轉化為可互動、可體驗的實
+戰演練。使用者不再只是被動閱讀防範原則，而是在擬真情境中直接面對策略變化與心
+理操控手法，從錯誤決策中學習辨識關鍵風險訊號，進而強化其風險感知與延遲反應能
+力。更重要的是，基於 LLM 的生成彈性與可擴充性，本模組能持續更新攻擊語料與策
+略模板，模擬全球最新的社交工程變體，例如 Business Email Compromise (BEC，商業電
+子郵件入侵)或 Deepfake 語音輔助攻擊等新興威脅。透過持續資料更新與策略微調，平
+台得以維持與現實攻擊趨勢同步的訓練內容，避免教材過時所造成的防禦落差。
+
+4.2 社交工程攻擊模擬談判系統系統架構
+
+                             18
+                                           Communications_of_the_CCISA
+       Regular Paper
+                                              Vol._32__No._1__Feb._2026
+
+
+
+
+  在本計畫的語意處理與任務分流系統架構中，社交工程攻擊模擬談判系統 整合大
+型語言模型 (LLM)、檢索增強生成 (RAG) 與多模態分析技術，建構一套具備即時回應
+與情境感知能力的智慧資安訓練平台。整體系統透過模組化設計，使語意理解、威脅辨
+識、知識檢索與回饋生成彼此協同運作，形成一個可動態調整與持續進化的訓練生態系，
+其關鍵模組如圖 2 所示。以下將分別介紹不同技術與模組扮演的角色。
+  1. 社交工程攻擊模擬談判系統的語意理解與情境判斷核心 AI IPU (Intuit Process
+     Unit)：在 社交工程攻擊模擬談判系統 的整體架構中，AI IPU (Intuit Process Unit)
+     扮演語意理解與情境判斷的核心角色，負責即時解析受訓者於模擬對談中的輸
+     入內容，並決定後續任務分流與互動策略。IPU 結合大型語言模型 (LLM) 與自
+     然語言處理 (NLP) 技術，從語意結構、語氣強度、風險指標與決策傾向等多重
+     維度進行分析，建構一套具判斷能力的語意分流機制。IPU 會將受訓者輸入內
+     容分類為 Well-Known Sentence (已知語句) 或 Unknown Sentence (未知語句)。
+     所謂 Well-Known Sentence，係指系統已於訓練資料庫中建構對應防禦語句模板
+     與風險標註的語意範型。例如，當受訓者在面對駭客索取帳號密碼時輸入「我不
+     能給你資料」或「公司規定不能提供這些資訊」            ，IPU 將判定其具備基礎防禦意
+     識與規範依循傾向。此時，系統不會立即給予正向回饋，而是啟動下一階段的駭
+     客誘騙腳本，例如加強權威施壓或製造緊急情境，以測試受訓者是否能在壓力
+     升高下仍維持防禦立場。此設計模擬真實社交工程中「逐步升級」的攻擊策略，
+     避免訓練流於形式化回應。
+
+
+
+
+             圖二：社交工程攻擊模擬談判系統之關鍵模組架構圖
+
+                              19
+                                             Communications_of_the_CCISA
+     Regular Paper
+                                                Vol._32__No._1__Feb._2026
+
+
+
+
+2. LLM-RAG 連接器 (GCU – GPT 資料防火牆)：語言生成連接模組 (GCU, GPT
+   Connector Unit) 為 社交工程攻擊模擬談判系統 系統中的核心中介層，負責串
+   接 大 型語言模型 (LLM) 與後端資安知識 來源，扮演「資料防 火牆 (Data
+   Firewall)」的角色。其設計目的在於確保生成內容具備事實依據、語境準確性與
+   可 驗 證 性 ， 同 時 有 效 降 低 LLM 在 開 放 生 成 情 境 中 可 能 產 生 的 幻 覺 (AI
+   Hallucination) 風險。 當受訓者的輸入內容超出預編語料或屬於高度情境化問題
+   時，GCU 會自動啟動檢索增強生成 (RAG) 機制。系統首先根據語意向量比對
+  結果，判斷應優先檢索內部 ICSDB (Internal Cyber Security Database，內部語料
+  與策略庫)或外部資安數據來源，例如 Common Vulnerabilities and Exposures (CVE
+  漏洞資料庫)、最新釣魚郵件樣本報告或全球資安通報案例。檢索結果經過語意
+  過濾與可信度評估後，再提供給 LLM 作為生成依據，確保回應建立在真實資
+  料與研究文獻基礎之上。 在功能層面，GCU 不僅負責資訊擷取，更執行「語
+  境對齊與來源標定」任務。當系統偵測到對談涉及典型社交工程心理操控手法
+  (如刻意營造緊迫感、權威施壓或利益誘惑)，GCU 可即時調用相關案例與理論
+  說明，將抽象心理機制轉化為具體、可理解的訓練建議。例如，若對話呈現強烈
+  時間壓力語句，系統可提示：「此類語境屬於稀缺與緊迫策略，常見於金融詐騙
+  簡訊，建議延遲回應並進行雙重驗證。」此種回應方式兼具教育性與情境貼合
+   度。
+3. 語句標示編譯資料庫 ICSDB (Intuit Pre-Compiled Sentence Database)：ICSDB
+   (Intuit Pre-Compiled Sentence Database) 為 社交工程攻擊模擬談判系統 系統的
+   核心知識基礎架構，負責整合經驗證之資安實務標準、典型社交工程話術樣本
+   以及多語言資安語料，並透過語意標註與攻防關聯建模，建立一套可供動態調
+   用的結構化資料庫。此模組不僅儲存語句本身，更同時標示其對應之心理操控
+   策略、攻擊階段、駭客動機類型與風險等級，形成一種具語境脈絡的「攻防圖譜
+   (Attack–Defense Graph)」 。 在資料處理流程上，所有語料在進入 ICSDB 前皆需
+   經過三層標註機制：(1) 語意功能標註，例如建立信任、施加壓力、索取資訊或
+   轉移焦點；(2) 心理策略標註，例如恐懼訴求、權威暗示、利益誘惑或社會證明，
+   此外，ICSDB 亦納入不同駭客類型的攻擊語言特徵。例如，對於「恐懼操控型」
+   駭客，語料多包含時間壓迫與損失威脅語句；對於「聲望型」或名聲驅動型攻擊
+   者，則強調成就感、社群認可或技術挑戰語境。透過將語句與動機模型連結，系
+   統能生成更貼近特定駭客人格輪廓的對話風格，而非單一模板化輸出。
+4. 工作命令處理器 AI JPU (Job Process Unit)：AI JPU (Job Process Unit) 為 社交工
+   程攻擊模擬談判系統 系統中的任務執行與派遣核心，負責解析受訓者所輸入之
+   Well-Known Command (明確指令)，並根據其語意意圖進行任務分流與模組調
+   度。當使用者輸入如「開始模擬攻擊」            、「查看我的風險報告」           、 「進行人格分析」
+
+                              20
+                                Communications_of_the_CCISA
+     Regular Paper
+                                   Vol._32__No._1__Feb._2026
+
+
+
+
+    等具體操作指令時，JPU 會啟動意圖分析機制，辨識任務類型與優先順序，並
+    將請求轉送至 SWARM 系統架構中對應的功能子模組。此設計確保整體平台具
+    備高效率的多任務處理能力，同時維持對話流暢性與系統回應一致性。
+  本研究亦初步大型語言模型 (LLM) 應用測試於社交工程攻擊模擬談判系統的互動
+訓練功能，實現高度沉浸式的資安教育體驗。圖 3 展示本研究初步開發完成之系統雛
+型介面，呈現使用者與九種駭客原型之一「合作型駭客」進行對談之模擬結果。此雛型
+系統以社交工程攻擊情境為基礎，結合自然語言處理與談判策略模型，即時解析使用者
+輸入之文字內容，並透過語意向量表示、情緒傾向判讀與語氣線索擷取等技術，綜合判
+斷其談判意圖與潛在心理立場。
+  在示範情境中，使用者回應：「在採取法律行動之前，我想我們之間應該有談判的空
+間。請說出你的條件。」系統根據其語句中所呈現的降級衝突訊號(如避免立即對抗)、
+開放式協商框架(提出談判空間)以及條件詢問語式，將該發言分類為「同意 (Agreement)」
+意圖。此類意圖代表使用者主動釋出合作姿態，願意透過理性協商取代直接對抗或威嚇，
+顯示其談判策略傾向於緩和衝突與尋求雙方可接受之解決方案。
+  當駭客端模型辨識到此種合作訊號後，對話策略即依其內建之攻擊腳本與人格互動
+規則進行動態調整。具體而言，「合作型駭客」不再採取直接威脅或強制施壓，而是轉向
+條件交換導向的談判模式，透過強調權力不對等(例如資源掌控權、資訊優勢或技術能力)
+以及價值評估機制(要求使用者證明其談判籌碼或交換條件)，逐步將對話引導至「價值
+證明」與「條件博弈」階段。此過程模擬了真實社交工程攻擊中常見的策略演進路徑—
+由初期的合作試探，轉為策略性優勢強調，再逐步升高心理壓力與交換門檻。
+  此結果顯示，本社交工程攻擊模擬談判系統不僅具備語氣與意圖分類能力，更能依
+據使用者回應即時驅動對應之駭客互動模型，實現動態策略轉換與情境推進。透過人格
+導向之攻擊腳本設計與談判階段化建模，系統得以重現真實攻擊者在談判過程中的策略
+調整與心理操作機制。此種互動式模擬架構，除可作為資安意識教育之情境演練工具外，
+亦可應用於談判策略訓練與心理防禦能力培養，協助使用者在高度壓力與資訊不對等情
+境下，提升辨識風險與應對社交工程攻擊之能力。
+
+
+
+
+                      21
+                                 Communications_of_the_CCISA
+        Regular Paper
+                                    Vol._32__No._1__Feb._2026
+
+
+
+
+                圖三：社交工程攻擊模擬談判系統之介面雛型圖
+
+
+伍、 結論
+
+5.1 研究總結
+
+
+     本研究成功構建了一套整合「心理特徵—說服策略—機器學習」的社交工程風險預
+測體系，並透過 SENSE 系統實現了資安演練的個人化與自適應化。研究結論歸納如下
+     首先，在量化人格與易感性的關聯映射方面，本研究基於大五人格理論 (FFM) 與
+Cialdini 說服力法則，透過實證文獻之回歸係數建構了核心影響力權重矩陣 W。研究結
+果證實，個體的人格組成確實能有效預測其對特定社交工程策略的易感程度，例如「高
+盡責性」與「高神經質」的交互作用會顯著放大個體對權威施壓的心理脆弱性。
+     其次，在預測模型之科學性與泛化力上，本研究將模型從傳統線性回歸演進至基於
+
+                          22
+                                                              Communications_of_the_CCISA
+           Regular Paper
+                                                                 Vol._32__No._1__Feb._2026
+
+
+
+
+Sigmoid 函數的非線性映射，並進一步引入 XGBoost 多輸出回歸模型。此舉不僅解決
+了人格影響在統計上的建模難題，更賦予系統自動捕捉高階交互作用與非線性預測模型
+效應的能力，顯著提升了風險預測的精準度與對未知樣本的泛化性。
+    最後，在人因資安防禦之典範轉移層面，SENSE 系統的實作證明，利用大型語言
+模型 (LLM) 結合檢索增強生成 (RAG) 技術，能根據受試者的易感性向量 S 動態生成
+高度情境化的模擬攻擊。這標誌著資安訓練已從過往「通用型 (One-size-fits-all)」的消
+極宣導，正式轉向「個人化 (Personalized)」精準防禦的主動典範轉移。
+
+
+5.2 貢獻與應用價值
+
+
+  本研究在理論層面形式化了社交工程心理操弄的演算法邏輯，將抽象的心理學框架
+轉化為可計算、可驗證的數學模型，成功彌補了資安技術與心理科學之間的學術壁壘。
+在實務應用上，SENSE 系統可作為企業與組織內部的「人因韌性壓力測試工具」
+                                     ，透過
+低成本、高擬真的演練過程，協助使用者精準識別自身心理防線的弱點，並獲得具備高
+度相關性的個人化防禦建議，從根本提升組織整體的人因資安韌性。
+
+
+5.3 研究限制與未來展望
+
+
+  儘管本研究在個人化風險預測上取得初步成果，惟仍存在部分局限與可深化之處。
+首先，在動態行為捕捉方面，目前模型主要依賴靜態人格測評，未來研究可納入受試者
+在對談過程中的即時情緒特徵與語意反饋，以提升動態適應性。其次，針對跨文化參數
+微調，由於文化背景會影響對說服法則的敏感度(如互惠法則在不同文化中的強弱)，未
+來應擴大跨國樣本採集以優化模型之普適性。最後，關於長效防禦評估，後續研究應追
+蹤受試者在接受個人化演練後的長期行為改變，以驗證系統對於降低實際社交工程中招
+率的實質貢獻。
+
+
+參考文獻
+
+[1] Google, “Cybercrime: A Multifaceted National Security Threat,” White Paper, Feb. 2025,
+    https://cloud.google.com/ (2026/2/15).
+[2] M. Costa, “Exploring Hacktivism: The Role and Impact of Social Media,” Adv. Res. Inf.
+    Syst. Secur., vol. 5, no. 1, pp. 99–111, 2025.
+[3] M. Pattinson, C. Jerram, K. Parsons, A. McCormac, and M. Butavicius, “Why do some
+    people manage phishing e-mails better than others?,” Inf. Manage. Comput. Secur., vol.
+    20, no. 1, pp. 18–28, 2012.
+[4] R. Goel, H. Singh, and R. Sharma, “Hacker Motivations: Beyond Financial Incentives,”
+
+                                            23
+                                                                 Communications_of_the_CCISA
+            Regular Paper
+                                                                    Vol._32__No._1__Feb._2026
+
+
+
+
+      Cybersecurity Insights, vol. 5, no. 2, pp. 234-245, 2022.
+[5]   王宏宇、李曉敏，          「社交工程攻擊的防範策略：以信任與說服理論為基礎」                                ，中國資
+      訊安全學報，第 18 卷，第 1 期，頁 91-100，2023。
+[6]   張君儀，    「網路犯罪行為的心理分析與防治對策」                           ，心理學報，第 14 卷，第 2 期，
+      頁 33-45，2021。
+[7]   R. Montañez, E. Golob, and S. Xu, “Human cognition through the lens of social
+      engineering cyberattacks,” Front. Psychol., vol. 11, p. 1755, 2020.
+[8]   H. Aldawood, T. Alashoor, and G. Skinner, “Does awareness of social engineering make
+     employees more secure?,” Int. J. Comput. Appl., vol. 177, no. 38, pp. 45-49, 2020.
+[9] 方建鈞，《資訊安全管理》，臺北：華泰文化，2012。
+[10] 胡統善，「從社群網站使用者行為模式探討社交工程手法與防製作為」，碩士論文，
+     國防大學，2014。
+[11] Z. Wang, H. Zhu, and L. Sun, “Social engineering in cybersecurity: Effect mechanisms,
+     human vulnerabilities and attack methods,” IEEE Access, vol. 9, pp. 11895-11910, 2021.
+[12] P. Schaab, K. Beckers, and S. Pape, “A systematic gap analysis of social engineering
+     defence mechanisms considering social psychology,” Proc. HAISA, pp. 242-249, 2016.
+[13] M. Hermansson and R. Ravne, “Fighting social engineering,” University of Stockholm,
+     Royal Institute of Technology, Project Report, 2005.
+[14] L. Laribee, “Development of methodical social engineering taxonomy project,” Doctoral
+     dissertation, Naval Postgraduate School, Monterey, California, 2006.
+[15] A. Kak, “The RSA algorithm,” Lecture Notes on Computer and Network Security, Purdue
+     University, 2013.
+[16] 陳嘉玫，「網路安全的社交工程」，科學發展月刊，第 461 期，頁 16-23，2011。
+[17] T. Rathod et al., “A comprehensive survey on social engineering attacks, countermeasures,
+     case study, and research challenges,” Information Processing and Management, vol. 62,
+     no. 1, p. 103928, 2025.
+[18] J. McBrayer, “Hacker typology and motivation,” Project Report, 2015.
+[19] S. Chng, H. Y. Lu, A. Kumar, and D. Yau, “Hacker types, motivations and strategies: A
+     comprehensive framework,” Comput. Hum. Behav. Rep., vol. 5, p. 100167, 2022.
+[20] C. Moeckel, “Examining and constructing attacker categorisations: An experimental
+     typology for digital banking,” in Proc. 14th Int. Conf. Availability, Rel. Security (ARES
+     '19), Art. no. 93, pp. 1–6, 2019.
+[21] R. Seebruck, “A typology of hackers: Classifying cyber malfeasance using a weighted arc
+     circumplex model,” Digital Investigation, vol. 14, pp. 36-45, 2015.
+[22] C. Donalds and K.-M. Osei-Bryson, “A cybercrime taxonomy: Case of the Jamaican
+     Jurisdiction,” in Proc. Int. Conf. Inf. Resources Manage. (CONF-IRM), Art. no. 5, 2014,
+
+                                             24
+                                                                    Communications_of_the_CCISA
+            Regular Paper
+                                                                       Vol._32__No._1__Feb._2026
+
+
+
+
+     http://aisel.aisnet.org/confirm2014/5 (2024/1/1).
+[23] F. Gandhi, D. Pansaniya, and S. Naik, “Ethical hacking: Types of hackers, cyber attacks
+     and security,” Int. Res. J. Innov. Eng. Technol. (IRJIET), vol. 6, no. 1, pp. 28–32, 2022.
+[24] R. B. Cialdini, Influence: Science and Practice, 4th ed., Allyn & Bacon, 2001.
+[25] R. R. McCrae and P. T. Costa Jr., “A Five-Factor theory of personality,” in Handbook of
+     Personality: Theory and Research, 2nd ed., Guilford Press, pp. 139-153, 1999.
+[26] L. Zhang, “Thinking styles and the big five personality traits revisited,” Person. Ind. Diff.,
+     vol. 40, no. 6, pp. 1177-1187, 2006.
+[27] F. Huseynov and B. O. Kose, “Using machine learning algorithms to predict individuals’
+     tendency to be victim of social engineering attacks,” Information Development, vol. 40,
+     no. 2, pp. 298-318, 2024.
+[28] A. Darwish, A. El Zarka, and F. Aloul, “Towards understanding phishing victims’ profile,”
+     in Proc. 2012 Int. Conf. Comput. Syst. Ind. Inform. (ICCSII), pp. 1–5, 2012.
+[29] J. L. Parrish Jr., J. L. Bailey, and J. F. Courtney, “A personality based model for
+     determining susceptibility to phishing attacks,” University of Arkansas, Little Rock, pp.
+     285–296, 2009.
+[30] I. Alseadoon, M. F. I. Othman, and T. Chan, “What is the influence of users’ characteristics
+     on their ability to detect phishing emails?,” in Advanced Computer and Communication
+     Engineering Technology, Springer, pp. 949–962, 2015.
+[31] T. Halevi, N. Memon, and O. Nov, “Spear-phishing in the wild: A real-world study of
+     personality, phishing self-efficacy and vulnerability to spear phishing attacks,” SSRN,
+     2015, https://dx.doi.org/10.2139/ssrn.2544742 (2024/1/1).
+[32] M. Pattinson, C. Jerram, K. Parsons, et al., “Why do some people manage phishing e–
+     mails better than others?,” Information Management & Computer Security, vol. 20, no. 1,
+     pp. 18–28, 2012.
+[33] S. Srivastava, O. P. John, S. D. Gosling, and J. Potter, “Development of personality in early
+     and middle adulthood: Set like plaster or persistent change?,” Journal of Personality and
+     Social Psychology, vol. 84, no. 5, pp. 1041–1053, 2003.
+[34] D. Modic and S. E. Lea, “How neurotic are scam victims, really? The big five and Internet
+     scams,” SSRN Electronic Journal, 2012, doi: 10.2139/ssrn.2144111.
+[35] S. Uebelacker and S. Quiel, “The social engineering personality framework,” in Proc.
+     2014 4th International Workshop on Socio-Technical Aspects in Security and Trust
+     (STAST), pp. 24–30, 2014.
+[36] A. Muhanad, I. Abuelezz, R. Haris, K. M. Khan, and R. Ali, “Personality traits as
+     predictors of vulnerability to persuasion in social engineering amongst risk-aware targets,”
+     Computing, vol. 107, no. 168, 2025.
+
+                                                25
+                                                                 Communications_of_the_CCISA
+            Regular Paper
+                                                                    Vol._32__No._1__Feb._2026
+
+
+
+
+[37] E. D. Frauenstein and S. Flowerday, “Susceptibility to phishing on social network sites: A
+     personality information processing model,” Computers & Security, vol. 94, p. 101862,
+     2020.
+
+
+[作者簡介] Biography
+   高誌鴻，國立中興大學電機博士，曾任國家中山科學研究院無人機系統總工程師，
+現為敏實科技大學智慧車輛與能源系助理教授，研究領域為無人載具系統、資訊安全、
+影像處理、深度學習等。
+  高譽庭，現就讀逢甲大學資通安全碩士學位學程，成功大學心理學系學士畢業，結
+合心理學與資訊安全，研究領域為社交工程、駭客行為分析、大語言模型與機器學習等。
+  周兆龍，國防大學國防科學研究所博士，現為逢甲大學資訊工程學系副教授兼資通
+安全碩士學位學程主任，研究領域為資訊安全、影像處理、深度學習、生物辨識與零信
+任等。
+
+
+
+
+                                              26
+

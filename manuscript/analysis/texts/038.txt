@@ -1,0 +1,672 @@
+                                         Communications_of_the_CCISA
+             Regular Paper
+                                           Vol._28__No._4__Nov._2022
+
+
+
+
+    適用於 5G 智慧救護車之植基於切比雪夫混沌映射聯合匿名身分
+                  管理協定
+
+                                 林子煒 1*
+                  1 逢甲大學創能學院、1 逢甲大學資訊總處資訊安全中心
+                           1
+                             tweilin@fcu.edu.tw
+
+摘要
+  5G 網路為最新的行動通訊標準，而 5G 網路與物聯網結合，可提供即時、隨選、隨
+時連結、可重組計算的網路應用服務，而 5G-IoT 環境已被視為下個世代的智慧醫療健
+康照護的重要元素。緊急醫療照護系統已成為所有專業都在一台救護車裡的複雜系統，
+需要在第一時間對病患進行及時處置與反應，並在病患到院前與目的醫院聯繫，以便病
+患到院時可以接受即時的適當處置。醫療資料隱私，包含病患的身分，是醫療健康照護
+系統中至關重要的議題之一，一旦遭到破壞，不僅造成醫療院所的損失，還會對病患造
+成難以估計的損害。本研究設計一個適用於 5G 智慧救護車的聯合匿名身分管理協定，
+不僅可以允許救護車與目的醫院間安全地傳輸資料，亦可藉由匿名機制保護病患身分。
+
+
+關鍵詞：5G 網路、物聯網、緊急醫療照護系統、智慧救護車、聯合匿名身分管理
+
+
+
+
+*
+    通訊作者 (Corresponding author.)
+
+                                   1
+                                                                   Communications_of_the_CCISA
+            Regular Paper
+                                                                      Vol._28__No._4__Nov._2022
+
+
+
+
+  Federal Anonymous Identity Management for 5G-Based Smart
+          Ambulance based on Chebyshev Chaotic Maps
+
+                                         Tzu-Wei Lin1*
+     1
+       iSchool, Feng Chia University, 1Information Security Office, Office of Information
+                             Technology, Feng Chia University
+                                     1
+                                       tweilin@fcu.edu.tw
+
+Abstract
+     5G is the newest mobile communication standard, and 5G can be applied in Internet of
+Things environment to provide real time, on-demand, linkable, and re-computable applications.
+5G-IoT has become one of the important parts of next generation smart medical healthcare
+services. Emergency medical system (EMS) has already become a complex system which
+content all professionals in an ambulance. EMS is required to take immediately reaction and
+response to patients at accident cites, and EMS staff has to communicate with destinate hospital
+while transporting patients. By doing so, patients can have proper treatment once arriving
+destination hospital. Privacy of medical data, including patients’ personal data, is an important
+issue in medical healthcare system. Otherwise, damage to hospital and patient will be caused
+seriously if privacy is compromised. This paper designs a federal anonymous identity
+management for 5G-based smart ambulance based on Chebyshev chaotic maps which provides
+secure communication between ambulance and destination hospital and privacy preservation of
+patients’ identity through anonymity mechanism.
+
+
+Keywords: 5G, IoT, Emergency Medical System, Smart Ambulance, Federal
+Anonymous Identity Management
+
+
+
+
+                                               2
+                                        Communications_of_the_CCISA
+          Regular Paper
+                                          Vol._28__No._4__Nov._2022
+
+
+
+
+壹、前言
+
+     5G 網路已是最新的行動通訊標準，提供高速傳輸、大容量與可延展性的網路服務
+[4][5]。5G 網路亦可連結虛擬網路系統，連結至擁有人工智慧 (Artificial Intelligence，以
+下簡稱為 AI) 技術的雲端運算服務，進行不同需求的運算[3]。物聯網 (Internet of things，
+以下簡稱為 IoT) 乃是利用數種科技與網路連結網路中的物與人，形成一個「物物相連」
+的概念，並可讓設備之間彼此分享及傳送訊息。物聯網已被應用於各種領域，諸如工業、
+物流、智慧環境、醫療健康照護等等。結合 5G 與 IoT 的網路環境 (即 5G-IoT 環境)，可
+提供即時、隨選、隨時連結、可重組計算的網路應用服務，而相關應用正如雨後春筍般
+快速成長。然而，5G-IoT 環境中傳送資訊的安全與隱私議題，亦逐漸受到重視。
+  現今醫療健康照護系統正面臨諸多挑戰，而 5G-IoT 環境被預期能有效改善服務品
+質、資源最佳化等，因此 5G-IoT 環境已被視為下個世代的智慧醫療健康照護的重要元
+素，包括緊急醫療照護系統[4]。緊急醫療照護系統 (Emergency Medical System，以下簡
+稱為 EMS) 已今非昔比，如今已成為所有專業都在一台救護車裡的複雜系統[6]。EMS
+面對各種傷患，包含車禍、天然災害、恐怖攻擊、流行性傳染病 (例如 COVID-19)，都
+需要在第一時間對病患進行及時處置與反應，並在病患到院前與目的醫院聯繫，以便病
+患到院時，目的醫院的醫療團隊可以即時做出接續的適當處置。5G-IoT 環境預期可讓救
+護車快速傳輸即時救護資料及病患生理資訊給目的醫院。然而，醫療資料隱私，包含病
+患的身分，是醫療健康照護系統中至關重要的議題之一，一旦遭到破壞，不僅造成醫療
+院所的損失，還會對病患造成難以估計的損害。
+  本研究設計一個適用於 5G 智慧救護車的聯合匿名身分管理協定，不僅可以允許救
+護車與目的醫院間安全地傳輸資料，亦可藉由匿名機制保護病患身分。
+
+
+
+貳、文獻探討
+
+  本研究針對 EMS、車聯網於 EMS、以身分為基底之密碼系統及切比雪夫混沌映射
+進行文獻回顧與探討。
+
+
+2.1 EMS
+
+  EMS 已成為所有專業都在一台救護車裡的複雜系統[6]，需要第一時間對病患進行
+及時處置與反應，並在病患到院前與目的醫院聯繫，目的醫院的醫療團隊即可在病患到
+院時做適當處置。為了提升相關效率，許多科技技術亦被應用於 EMS，例如千葉大學醫
+學院中田教授成立的「Smart119 公司」，利用語音辨識，將通話語音轉成文字，讓急救
+人員能直接觀看內容，減少來回溝通時間，讓搬送病患花費時間比起以往減少八成，有
+
+                             3
+                                               Communications_of_the_CCISA
+        Regular Paper
+                                                 Vol._28__No._4__Nov._2022
+
+
+
+
+效提高急救效率[27]。
+
+
+2.2 車聯網於 EMS
+
+    車聯網 (Vehicular ad hoc networks，VANETs) 有助於提升交通安全、交通管理、意
+外防止及即時車輛定位等[2]。車聯網為一種自組無線隨選網路系統，其元件包含了車上
+單元 (Onboard Unit，OBU)、路側單元 (Road Side Unit，RSU) 以及可信任單位 (Trusted
+Authority，TA) [1][2][12]。EMS 已成為所有專業都在一台救護車裡的複雜系統[6]，面對
+各種傷患都需要在第一時間對病患進行及時處置與反應，並在病患到院前與目的醫院聯
+繫，以便病患到院時，目的醫院的醫療團隊可以即時做出接續的適當處置。美國加州緊
+急醫療服務機構在 2017 年發展了一套模型以達成 EMS 與健康資訊系統 (Health
+Information Exchange，HIE) 以改善到院前處置與決策及其紀錄[16]。5G-IoT 結合車聯網
+環境預期將可達到上述目標，並讓救護車快速傳輸即時救護資料及病患生理資訊給目的
+醫院[15]。
+
+
+2.3 以身分為基底之密碼系統
+
+   學者 Shamir 於 1985 提出以身分為基底之密碼系統 (Identity-Based Cryptosystem，
+ID-based Cryptosystem)，其概念為利用使用者的可識別公開資訊作為公鑰[18]。2002 年，
+學 者 Gentry 等 人 提 出 階 層 式 以 身 分 為 基 底 之 密 碼 系 統 (Hierarchical ID-based
+Cryptography， 以下簡稱為 HIDC)，該方法降低私鑰產生中心的負荷，亦降低金鑰託管
+的風險[8]，而 Yan 等人認為 HIDC 適用於雲端運算環境，並改善其方法以因應聯合身分
+管理議題[23]。近十年亦已有許多研究提出適用於車聯網、物聯網或雲端運算環境之
+HIDC 聯合身分管理機制[7][17][19][20]，但尚未有針對醫療健康照護環境或 5G-IoT 環
+境之 HIDC 聯合身分管理機制之相關研究。
+
+
+2.4 切比雪夫混沌映射
+
+
+     混沌系統 (Chaotic System) 擁有對初始值敏感、偽亂數及遍歷性 (Ergodicity) 的特
+性，而這些特性與密碼學的分散性 (Diffusion) 與混淆性 (Confusion) 有相似之處
+[24][25]。混沌映射密碼系統已被多位學者應用與討論[10][11][13][14][21][24][25]。切比
+雪夫混沌映射(Chebyshev Chaotic Maps)的數學定義如下[13][14][24][25]。
+     定義 1：切比雪夫多項式 (Chebyshev Polynomial)。定義 n 為正整數，x 為區間[−1,
+1]裡的變量，切比雪夫多項式在自由度 (Degree) n 情形下，可表示為：
+                            Tn (x) = cos(ncos-1 (x))      (1)
+
+
+
+                                  4
+                                                                Communications_of_the_CCISA
+         Regular Paper
+                                                                  Vol._28__No._4__Nov._2022
+
+
+
+
+   定義 2：在n ≥ 2的情形下，切比雪夫多項式Tn (x)的遞迴關係可表示為方程式(2)。n =
+0 時，T0 (x) = 1；n = 1 時，T1 (x) = x。
+                           Tn (x) = 2xTn-1 (x)-Tn-2 (x) (2)
+    定義 3：s 與 r 屬於整數，且 s 在區間-1 到 1 之間，切比雪夫多項式Tn (x)的半群性
+(Semi-Group Property) 可表示為：
+                      Tr (Ts (x)) = Trs (x) = Ts (Tr (x)) (3)
+  定義 4：學者 Zhang 證明 x 在區間(–∞, +∞)的情形下，仍可符合半群性[26]。本研究
+使用學者 Zhang[26]提出的切比雪夫多項式，其定義如方程式(4)，其中n ≥ 2、x∈(–∞, +∞)
+且 N 為大質數。
+                         Tn (x) = (2xTn-1 (x)-Tn-2 (x)) mod N                            (4)
+    其半群性可表示為：
+               Tr (Ts (x)) mod N = Trs (x) mod N = Ts (Tr (x)) mod N (5)
+    定義 5：基於混沌映射之離散對數問題 (Chaotic Maps-Based Discrete Logarithm
+Problem，以下簡稱為 CMDLP)。即使知道 x 與 y，計算上很難從Tn (x) mod N = y得到 n。
+    定義 6：基於混沌映射之 Diffie-Hellman 問題 (Chaotic Maps-Based Diffie-Hellman
+Problem，以下簡稱為 CMDHP)。即使知道 x、Tr (x) mod N 與Ts (x) mod N y，計算上很難
+得到Trs (x) mod N。
+
+
+
+參、方法
+
+  本研究提出適用於 5G 智慧救護車之植基於切比雪夫混沌映射聯合匿名身分管理協
+定，包含使用者 Ui 與伺服器 Sj，並有五個階段：初始化階段、路側單元註冊階段、車上
+單元註冊階段、雙向驗證與金鑰協議階段及匿名分配階段。表一為本研究提出之方法所
+使用之符號表。
+
+3.1 初始化階段
+
+
+   醫院伺服器於初始化階段決定系統公開參數與私密參數，詳細步驟如下所述。
+   步驟一：醫療憑證中心核發憑證CertHCA→HS 給醫院伺服器HS。
+  步驟二：醫院伺服器HS產生秘密參數hs0 ∈ Z*p、大質數p及隨機亂數x ∈ (–∞, +∞)並計
+算，其方程式為：
+                                B0 = Ths0 (x) mod p (6)
+  步驟三：醫院伺服器HS決定對稱式加密演算法Ek (.)、對稱式解密演算法Dk (.)、抗碰
+撞單向雜湊函數(H0 (.), H1 (.), H2 (.))及抗碰撞單向混沌雜湊函數hk (.)。
+
+
+
+                                          5
+                                                        Communications_of_the_CCISA
+          Regular Paper
+                                                          Vol._28__No._4__Nov._2022
+
+
+
+
+  步驟四：醫院伺服器 HS 產生公開參數{B0 , p, x, H0 (.), H1 (.), H2 (.), hk (.), Ek (.), Dk (.)}
+與私密參數hs0 。
+                                        表一：符號表
+                      符號                          定義
+                      RIDi             路側單元RSUi 的識別符(Identity)。
+                      OIDij            車上單元OBUij 的識別符。
+                     aOIDij            車上單元OBUij 的匿名識別符。
+                        k              加解密金鑰
+                 skRSUi↔OBUij          路側單元與車上單元的交談金鑰。
+              H0 (.), H1 (.), H2 (.)   抗碰撞單向雜湊函數。
+                   Ek (.)/Dk (.)       對稱式加/解密演算法。
+                         p             大質數。
+                    x, 𝑒i , di         隨機整數。
+                       hk (.)          抗碰撞單向混沌雜湊函數。
+                        ⨁              互斥或運算。
+                     MACA              A 的訊息驗證碼。
+                    CertA→S            A 發給 S 的憑證。
+
+3.2 路側單元註冊階段
+
+    路側單元RSUi 於此階段向醫院伺服器 HS 註冊為合法身分，詳細步驟如下所述。
+    步驟一：路側單元RSUi 選擇識別符RIDi ，並傳送給醫院伺服器HS。
+    步驟二：醫院伺服器HS計算Ai 與Bi 如下列方程式：
+                                 Ai = H0 (RIDi )                      (7)
+                            Bi = Ths0 (Ai ) mod p                     (8)
+    步 驟 三 ： 醫 院 伺 服 器 HS 用 憑 證 CertHCA→HS 產 生 憑 證 CertHS→RSUi ， 並 將 ( Bi ,
+CertHS→RSUi )傳送給路側單元RSUi 。
+    步驟四：路側單元RSUi 隨機產生rsi ∈Z*q 並利用以下方程式計算Ci 後，儲存憑證
+CertHS→RSUi 與Ci 。
+                  Ci = Trsi (x) mod p                                            (9)
+    圖一為路側單元註冊階段之流程圖。
+
+
+
+
+                                            6
+                                                           Communications_of_the_CCISA
+          Regular Paper
+                                                             Vol._28__No._4__Nov._2022
+
+
+
+
+           路側單元RSUi                                   醫院伺服器 HS
+       1.選擇RIDi
+                                    2.RIDi
+                                        3.Ai = H0 (RIDi )
+                                        4.Bi = Ths0 (Ai ) mod p
+                                        5.用憑證CertHCA→HS 產生憑證CertHS→RSUi
+                              6.(Bi , CertHS→RSUi )
+       7.隨機選擇亂數rsi ∈Z*q
+       8.Ci = Trsi (x) mod p
+       9.儲存憑證CertHS→RSUi 與Ci
+                             圖一：路側單元註冊階段
+
+
+3.3 車上單元註冊階段
+
+    車上單元OBUij 於此階段向路側單元RSUi 註冊為合法身分，詳細步驟如下所述。
+  步驟一：車上單元OBUij 選擇識別符OIDij ，隨機選擇亂數隨機選擇亂數osij ∈Z*q 後，
+計算Dij 並傳送(OIDij , Dij )給路側單元RSUi 。
+                           Dij = Tosij (x) mod p  (10)
+     步驟二：路側單元RSUi 計算Eij 與Fij 如下列方程式：
+                               Eij = H1 (Dij , RIDi )                     (11)
+                           Fij = Bi Trsi (Dij ) mod p                     (12)
+     步 驟 三 ： 路 側 單 元 RSUi 用 憑 證 CertHS→RSUi 產 生 憑 證 CertRSUi→OBUij ， 並 將 ( Fij ,
+CertRSUi→OBUij )傳送給車上單元OBUij 。
+     步驟四：車上單元OBUij 儲存憑證CertRSUi→OBUij 與Fij 。
+    圖二為車上單元註冊階段之流程圖。
+
+             車上單元OBUij                                路側單元RSUi
+      1.選擇OIDij
+      2.隨機選擇亂數osij ∈Z*q
+      3.Dij = Tosij (x) mod p 4.(OID , D )
+                                      ij   ij
+                                       5.Eij = H1 (Dij , RIDi )
+                                       6.Fij = Bi Trsi (Dij ) mod p
+                                       7.用憑證CertHS→RSUi 產生憑證CertRSUi→OBUij
+                          8.(Fij , CertRSUi→OBUij )
+      9.儲存(Fij , CertRSUi→OBUij )
+                               圖二：車上單元註冊階段
+
+
+                                                7
+                                                                      Communications_of_the_CCISA
+          Regular Paper
+                                                                            Vol._28__No._4__Nov._2022
+
+
+
+
+3.4 雙向驗證與金鑰協議階段
+
+  車上單元OBUij 與路側單元RSUi 於此階段進行雙向驗證並建立交談金鑰，詳細步驟
+如下所述。
+
+    步驟一：車上單元OBUij 隨機選擇亂數隨機選擇亂數aij ∈Z*q 後，計算μij 與Ci 並傳送(Ci ,
+
+OIDij )給路側單元RSUi 。
+                                     μij = Tosij (aij ) mod p                                    (13)
+                          Ci = (Tei (μij ||aij ||CertRSUi→OBUij ) mod p)Pi                       (14)
+    步驟二：路側單元RSUi 利用Pi 將Ci 解密如下列方程式並驗證憑證CertRSUi→OBUij ：
+            (μij ||aij ||CertRSUi→OBUij ) = (Tdi (Ci ) mod p)/Pi (15)
+    步驟三：當憑證CertRSUi→OBUij 驗證成功，路側單元RSUi 利用aij 計算𝜔i 與交談金鑰
+skRSUi↔OBUij 如方程式：
+                                        𝜔i = Trsi (aij ) mod p                                   (16)
+                                 skRSUi↔OBUij = H2 (Trsi (μij ) mod p)                           (17)
+   步驟四：路側單元RSUi 計算(Ai , Eij , K)後，利用前述結果計算MACRSUi 並傳送
+(MACRSUi , 𝜔i )給車上單元OBUij 。
+                                       Ai = H0 (RIDi )                (18)
+                                     Eij = H1 (Dij , RIDi )           (19)
+                      K = (Ai ||Q0 )⨁(Eij ||Bi )⨁(skRSUi↔OBUij ||𝜔i ) (20)
+                                    MACRSUi = hK (Ai , Eij , μij )    (21)
+    步驟五：車上單元OBUij 利用𝜔i 計算sk'RSUi↔OBUij 後，再計算K’，之後驗證MACRSUi 的
+正確性，若正確則進行下一步，否則終止此階段。
+                 sk'RSUi↔OBUij = H2 (Tosij (𝜔i ) mod p)                                          (22)
+            K’= (Ai ||Q0 )⨁(Eij ||Bi )⨁(sk'RSUi↔OBUij ||𝜔i )                                     (23)
+                      hK (Ai , Eij , μij ) ?= MACRSUi                                            (24)
+    步驟六：車上單元OBUij 計算MACOBUij 後傳給路側單元RSUi 。
+
+                               MACOBUij = hsk'RSUi↔OBUij (Eij , Ai , 𝜔i )                        (25)
+
+    步驟七：路側單元RSUi 驗證MACOBUij 的正確性，若正確則確定skRSUi↔OBUij 為本次的
+交談金鑰，否則終止此階段。
+
+                              hskRSUi↔OBUij (Eij , Ai , 𝜔i ) ?= MACOBUij                         (26)
+
+    圖三為雙向驗證與金鑰協議階段之流程圖。
+
+
+
+
+                                                8
+                                                                             Communications_of_the_CCISA
+             Regular Paper
+                                                                               Vol._28__No._4__Nov._2022
+
+
+
+
+                   車上單元OBUij                                             路側單元RSUi
+1.隨機選擇亂數aij
+2.μij = Tosij (aij ) mod p
+3.Ci = (Tei (μij ||aij ||CertRSUi→OBUij ) mod p)Pi
+                                                4.(Ci , OIDij )
+                                                    5.(μij ||aij ||CertRSUi→OBUij ) = (Tdi (Ci ) mod p)/Pi
+                                                    6.驗證憑證CertRSUi→OBUij
+                                                    7.𝜔i = Trsi (aij ) mod p
+                                                    8.skRSUi↔OBUij = H2 (Trsi (μij ) mod p)
+                                                    9.Ai = H0 (RIDi )
+                                                    10.Eij = H1 (Dij , RIDi )
+                                                    11.K = (Ai ||Q0 )⨁(Eij ||Bi )⨁(skRSUi↔OBUij ||𝜔i )
+                                                    12.MACRSUi = hK (Ai , Eij , μij )
+                                             13.(MACRSUi , 𝜔i )
+14.sk'RSUi↔OBUij = H2 (Tosij (𝜔i ) mod p)
+15.K’= (Ai ||Q0 )⨁(Eij ||Bi )⨁(sk'RSUi↔OBUij ||𝜔i )
+16.hK (Ai , Eij , μij ) ?= MACRSUi
+17.MACOBUij = hsk'RSUi↔OBUij (Eij , Ai , 𝜔i )
+                                              18.MACOBUij
+                                                    19. hskRSUi↔OBUij (Eij , Ai , 𝜔i ) ?= MACOBUij
+
+                                      圖三：雙向驗證與金鑰協議階段
+
+3.5 匿名分配階段
+
+     路側單元RSUi 於此階段分配匿名給車上單元OBUij ，詳細步驟如下所述。
+     步驟一：路側單元RSUi 隨機選擇亂數ti 並計算aOIDij 後傳給車上單元OBUij 。
+
+                               aOIDij = EskRSUi↔OBUij (OIDij ||ti )                                   (27)
+
+
+     步驟二：車上單元OBUij 計算PaOIDij 與QaOID 後，回傳QaOID 給路側單元RSUi 。
+                                                           ij                  ij
+
+
+                                      PaOIDij = H0 (RIDi ||aOIDij )                                   (28)
+
+                          QaOID = EskRSUi↔OBUij (RIDi ||PaCIDij )                                     (29)
+                                 ij
+
+
+
+     步驟三：路側單元RSUi 用交談金鑰skRSUi↔OBUij 將QaOID 解密後驗證PaOIDij 的正確性，
+                                                                        ij
+
+
+驗證成功方進行下一步，否則終止此階段。
+
+                        (RIDi ||PaCIDij ) = DskRSUi↔OBUij (QaOID )                                    (30)
+                                                                  ij
+
+
+                                                      9
+                                                                             Communications_of_the_CCISA
+       Regular Paper
+                                                                                Vol._28__No._4__Nov._2022
+
+
+
+
+                              H0 (RIDi ||aOIDij ) ?= PaOIDij                                            (31)
+ 步驟四：路側單元RSUi 計算(aFij , C)後，再計算MAC’RSUi 後傳給車上單元OBUij 。
+                aFij = Bi Trsi (Ai ) mod p           (32)
+
+                                    C = EskRSUi↔OBUij (aFij )                                           (33)
+
+
+                          MAC’RSUi = EskRSUi↔OBUij (C, Ai )                                             (34)
+
+ 步驟五：車上單元OBUij 用交談金鑰skRSUi↔OBUij 將MAC'RSUi 解密後驗證A'i 的正確性，
+驗證成功方進行下一步，否則終止此階段。
+
+                      (C, A’i ) = Dsksk                 (MAC'RSUi )                                     (35)
+                                          RSUi ↔OBUij
+
+
+                   H0 (RIDi ) ?= A'i                                                                    (36)
+ 步驟六：車上單元OBUij 用交談金鑰skRSUi↔OBUij 將C解密後取得配發的aFij 。
+
+                                   (aFij = DskRSUi↔OBUij (C)                                            (37)
+
+ 圖四為匿名分配階段之流程圖。
+
+                車上單元OBUij                                       路側單元RSUi
+                                                     1. 隨機選擇亂數ti
+                                                     2.aOIDij = EskRSUi↔OBUij (OIDij ||ti )
+                                                 3.aOIDij
+
+   4.PaOIDij = H0 (RIDi ||aOIDij )
+   5.QaOID = EskRSUi↔OBUij (RIDi ||PaCIDij )
+           ij
+                                       6.(QaOID )
+                                                             ij
+
+
+                                                         7.(RIDi ||PaCIDij ) = DskRSUi↔OBUij (QaOID )
+                                                                                                  ij
+                                                         8.H0 (RIDi ||aOIDij ) ?= PaOIDij
+                                                         9.aFij = Bi Trsi (Ai ) mod p
+                                                         10.C = EskRSUi↔OBUij (aFij )
+                                                  11.MAC’RSUi = EskRSUi↔OBUij (C, Ai )
+                                            12.(MAC'RSUi )
+
+   13.(C, A’i ) =
+   Dsksk          (MAC'RSUi )
+        RSUi ↔OBUij
+
+   14.H0 (RIDi ) ?= A'i
+   15.aFij = DskRSUi ↔OBUij (C)
+
+                                    圖四：匿名分配階段
+
+
+                                                        10
+                                                   Communications_of_the_CCISA
+         Regular Paper
+                                                     Vol._28__No._4__Nov._2022
+
+
+
+
+肆、安全性分析
+
+4.1 秘密金鑰安全性
+
+      醫 院 伺 服 器 的 秘 密 金 鑰 為 B0 = Ths0 (x) mod p ， 路 側 單 元 的 秘 密 金 鑰 為 Bi =
+Ths0 (Ai ) mod p。倘若攻擊者欲非法取得B0 或Bi ，攻擊者將面臨 CMDLP。
+
+
+4.2 交談金鑰確認及其安全性
+
+  此方法利用訊息驗證碼MACRSUi 與MACOBUij ，提供交談金鑰確認功能以確保對稱式
+加密金鑰的正確性。倘若攻擊者想非法獲得交談金鑰skRSUi↔OBUij，攻擊者會面臨 CMDHP；
+此外，因其包含隨機亂數aij ，故每次通訊使用的交談金鑰皆不同。
+
+
+4.3 匿名功能
+
+     車上單元OBUij 會在完成雙向驗證與金鑰協議階段後，獲得假名aOIDij 及其關聯私鑰
+aFij。因假名aOIDij 內包含時間戳記ti，故每次車上單元OBUij 會獲得不同的假名，使其無
+法與真實身分產生明顯關聯，確保通訊身分隱私。
+
+
+4.4 無須註冊中心
+
+  學者 Ying 與 Nayak[22]及學者 Haq 等人[9]皆提出需要註冊中心的 5G 網路架構相關
+協定，通訊雙方須先向註冊中心申請為合法身分，後續雙方通訊亦須透過註冊中心。然
+而，註冊中心會面臨特權攻擊(Privilege Attack)或惡意內部攻擊 (Malicious Insider Attack)
+的風險。此研究使用階層式網路架構，而此架構適用於現行 5G 網路架構。
+
+
+
+伍、使用情境
+
+  當 5G 智慧救護車運送病患，救護車上的緊急醫療團隊可以與目的醫院進行視訊通
+話，而通話期間的訊息都使用交談金鑰加密；緊急醫療團隊亦可傳送到院前診療紀錄給
+目的醫院。如此可以達到病患隱私保護以及提升整體緊急醫療服務品質。圖五為其系統
+架構示意圖。
+
+
+
+
+                                    11
+                                                              Communications_of_the_CCISA
+           Regular Paper
+                                                                Vol._28__No._4__Nov._2022
+
+
+
+
+                                圖五：系統架構示意圖
+
+
+
+陸、結論
+
+  本研究提出適用於 5G 智慧救護車之植基於切比雪夫混沌映射聯合匿名身分管理協
+定，此協定利用階層式網路架構進行有效的匿名身分管理，並利用匿名及交談金鑰建立，
+達到醫療隱私保護，減少病患資料外洩風險。
+
+
+
+參考文獻
+
+[1]   J.S. Alshudukhi, Z.G. Al-Mekhlafi, B.A. Mohammed, “A lightweight authentication
+      with privacy-preserving scheme for vehicular ad hoc networks based on elliptic curve
+      cryptography,” IEEE Access Vol. 9, pp.15633–15642, 2019.
+[2]   M. Al Shareeda, A. Khalil, W. Fahs, “Realistic heterogeneous genetic-based RSU
+      placement solution for V2I networks,” International Arab Journal of Information
+      Technology Vol. 16, No. 3A, pp.540–547, 2019.
+[3]   S. Anwar, R. Prasad, “Framework for future telemedicine planning and infrastructure
+      using 5G technology,” Wireless Personal Communications Vol. 100, No. 1, pp.193–208,
+      2018.
+
+                                           12
+                                                                 Communications_of_the_CCISA
+            Regular Paper
+                                                                    Vol._28__No._4__Nov._2022
+
+
+
+
+[4]    A. Ahad, M. Tahir, K.L.A. Yau, “5G-based smart healthcare network: architecture,
+       taxonomy, challenges and future research directions,” IEEE Access Vol. 7, pp.100747–
+       100762, 2019.
+[5]    L. Chettri, R. Bera, “a comprehensive survey on Internet of things (IoT) toward 5G
+       wireless systems,” IEEE Internet of Things Journal Vol. 7, No. 1, pp.16–32, 2020.
+[6]    EMS Agenda 2050 Technical Expert Panel, “EMS agenda 2050: a people-centered vision
+       for the future of emergency medical services (Report No. DOT HS 812 664),”
+       Washington, DC: National Highway Traffic Safety Administration, 2019.
+[7]    P. Fremantle, B. Aziz, “Cloud-based federated identity for the Internet of Things,”
+       Annales des Telecommunications/Annals of Telecommunications Vol. 73, No. 7-8,
+       pp.415–427, 2018.
+[8]    C. Gentry, A. Silverberg, “Hierarchical ID-based cryptography,” 8th International
+       Conference on the Theory and Application of Cryptology and Information Security
+       (ASIACRYPT 2002), New Zealand (Queenstown), pp.548–566, 2002.
+[9]    I.U. Haq, J. Wang, Y. Zhu, “Secure two-factor lightweight authentication protocol using
+       self-certified public key cryptography for multi-server 5G networks,” Journal of
+       Network and Computer Applications Vol. 161, 2020.
+[10]   L. Kocarev, “Chaos-based cryptography: a brief overview,” IEEE Circuits and Systems
+       Magazine Vol. 1, No. 3, pp.6–21, 2001.
+[11]   L. Kocarev, S. Lian, Chaos-Based Cryptography: Theory, Algorithms and Applications,
+       Springer, Germany (Berlin/Heidelberg), 2011.
+[12]   A.K. Leaby, A. Yassin, M. Hasson, A. Rashid, “Towards design strong emergency and
+       COVID-19 authentication scheme in VANET,” Indonesian Journal of Electrical
+       Engineering and Computer Science Vol. 21, No. 3, pp.1808–1819, 2021.
+[13]   T.F. Lee, C.H. Hsiao, S.H. Hwang, T.H. Lin, “Enhanced smartcard-based password-
+       authenticated key agreement using extended chaotic maps,” PLoS ONE Vol. 12, No. 7,
+       2017.
+[14]   H.Y. Lin, “Improved chaotic maps-based password-authenticated key agreement using
+       smart cards,” Communications in Nonlinear Science and Numerical Simulation Vol. 20,
+       No. 2, pp.482–488, 2015.
+[15]   A. Mukhopadhyay, S. Sreekumar, B. Xavier, M. Suraj, “A cloud-based smartphone
+       solution for transmitting bio-signals from an emergency response vehicle,” International
+       Journal of E-Health and Medical Communications Vol. 10, No. 3, pp.22–38, 2019.
+[16]   Office of the National Coordinator for Health Information Technology, “Emergency
+       medical services (EMS) data integration to optimize patient care: an overview of the
+       search, alert, file, reconcile (SAFR) model of health information exchange,” URL:
+
+                                              13
+                                                               Communications_of_the_CCISA
+            Regular Paper
+                                                                  Vol._28__No._4__Nov._2022
+
+
+
+
+       https://www.healthit.gov/sites/default/files/emr_safer_knowledge_product_final.pdf
+       (存取時間： 2022/04/23).
+[17]   Y. Park, C. Sur, K.H. Rhee, “A privacy-preserving location assurance protocol for
+       location-aware services in VANETs,” Wireless Personal Communications Vol. 61, No.
+       4, pp.779–791, 2011.
+[18]   A. Shamir, “Identity-based cryptosystems and signature schemes,” Annual International
+       Cryptology Conference (CRYPTO 1984), United States (Santa Barbara), pp.47–53,
+       1985.
+[19]   M.L.B.A. Santos, J.C. Carneiro, A.M.R. Franco, F.A. Teixeira, M.A.A. Henriques, L.B.
+       Oliveira, “FLAT: federated lightweight authentication for the Internet of Things,” Ad
+       Hoc Networks Vol. 107, 2020.
+[20]   V.R.L. Shen, W.C. Huang, “A time-bound and hierarchical key management scheme for
+       secure multicast systems,” Wireless Personal Communications Vol. 85, No. 4, pp.1741–
+       1764, 2015.
+[21]   D. Solev, P. Janjic, L. Kocarev, “Introduction to chaos,” Studies in Computational
+       Intelligence Vol. 354, pp.1–25, 2011.
+[22]   B. Ying, A. Nayak, “Lightweight remote user authentication protocol for multi-server
+       5G networks using self-certified public key cryptography,” Journal of Network and
+       Computer Applications Vol. 131, pp. 66-74, 2019.
+[23]   L. Yan, C. Rong, G. Zhao, “Strengthen cloud computing security with federal identity
+       management using hierarchical identity-based cryptography,” 1st International
+       Conference on Cloud Computing (CloudCom 2009), China (Beijing), pp. 167–177,
+       2009.
+[24]   E.J. Yoon, I.S. Jeon, “An efficient and secure Diffie–Hellman key agreement protocol
+       based on Chebyshev chaotic map,” Communications in Nonlinear Science and
+       Numerical Simulation Vol. 16, No. 6, pp.2383–2389, 2011.
+[25]   E.J. Yoon, K.Y. Yoo, “Cryptanalysis of group key agreement protocol based on chaotic
+       hash function,” IEICE Transactions on Information and Systems Vol. E94-D, No. 11,
+       pp.2167–2170, 2011.
+[26]   L. Zhang, “Cryptanalysis of the public key encryption based on multiple chaotic
+       systems,” Chaos, Solitons and Fractals Vol. 37, No. 3, pp.669–674, 2008.
+[27]   中田孝明，織田成人，羽石秀昭，山尾恭生，鈴木哲也，近藤針次，                                         《實現及時正
+       確急救醫療之智慧急救系統及裝置開發(早く正しい救急医療実現のためのスマ
+       ートな救急情報システム・装置の開発)》，第 26 次全國急救隊員論壇，2017。
+
+
+
+
+                                             14
+                                 Communications_of_the_CCISA
+      Regular Paper
+                                   Vol._28__No._4__Nov._2022
+
+
+
+
+ [作者簡介]
+林子煒先生分別於 2013 年與 2021 年取得長庚大學資訊管理系碩士學位與企業管理研究
+所博士班博士學位，自 2021 年 8 月起擔任逢甲大學創能學院助理教授，並於 2022 年 8
+月起兼任逢甲大學資訊總處資訊安全中心主任。研究領域包括資訊安全、網路安全、密
+碼學、物聯網應用安全、雲端運算應用安全、醫療資訊系統、健康照護系統、行動商務、
+人工智慧等。
+
+
+
+
+                       15
+
