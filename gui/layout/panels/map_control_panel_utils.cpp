@@ -49,7 +49,11 @@ static bool map_control_rnx_is_fresh_2h(const QString &rnx_name) {
 
   const QDate nav_date = QDate(year, 1, 1).addDays(doy - 1);
   if (!nav_date.isValid()) return true;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
   const QDateTime nav_time(nav_date, QTime(hour, 0, 0), QTimeZone::UTC);
+#else
+  const QDateTime nav_time(nav_date, QTime(hour, 0, 0), Qt::UTC);
+#endif
   if (!nav_time.isValid()) return true;
 
   qint64 age_s = nav_time.secsTo(QDateTime::currentDateTimeUtc());

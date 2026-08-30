@@ -19,6 +19,7 @@ struct DroneCenterListItem {
 };
 
 struct DroneCenterRadarPoint {
+  QString uav_id;
   double bearing_deg = 0.0;
   double distance_m = 0.0;
   double speed_mps = 0.0;

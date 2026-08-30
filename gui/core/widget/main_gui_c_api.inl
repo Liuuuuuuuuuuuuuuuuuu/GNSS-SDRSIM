@@ -85,7 +85,8 @@ extern "C" void map_gui_set_control_defaults(const sim_config_t *cfg) {
   g_ctrl.running_ui = false;
   g_ctrl.llh_ready = false;
   g_ctrl.crossbow_auto_jam_enabled = false;
-  g_ctrl.crossbow_unlocked = false;
+  // Crossbow is a normal always-visible monitor mode; no unlock gate.
+  g_ctrl.crossbow_unlocked = true;
   g_ctrl.show_detailed_ctrl = false;
   auto _set_rnx = [](char *dst, std::size_t dsz, const char *path) {
     if (path && path[0]) {
@@ -278,6 +279,30 @@ extern "C" void* map_gui_get_dji_detect_manager(void) {
   return w->get_dji_detect_manager_public();
 }
 
+extern "C" int map_gui_get_dji_targets_centroid(double *lat_deg, double *lon_deg) {
+  MapWidget *w = g_active_widget;
+  if (!w)
+    return 0;
+  auto *mgr = static_cast<DjiDetectManager *>(w->get_dji_detect_manager_public());
+  if (!mgr)
+    return 0;
+  const auto snap = mgr->targets_snapshot();
+  double sum_lat = 0.0, sum_lon = 0.0;
+  int n = 0;
+  for (const auto &t : snap) {
+    if (t.whitelisted || !t.has_geo)
+      continue;
+    sum_lat += t.drone_lat;
+    sum_lon += t.drone_lon;
+    ++n;
+  }
+  if (n == 0)
+    return 0;
+  if (lat_deg) *lat_deg = sum_lat / n;
+  if (lon_deg) *lon_deg = sum_lon / n;
+  return 1;
+}
+
 extern "C" int map_gui_get_default_spoof_llh(double *lat_deg, double *lon_deg,
                                                double *h_m) {
   MapWidget *w = g_active_widget;
@@ -315,10 +340,8 @@ extern "C" void map_gui_set_location_auto_zoom(double lat_deg, double lon_deg, d
   MapWidget *w = g_active_widget;
   if (!w)
     return;
-  /* Set location */
+  /* Set location without hidden zoom changes. */
   w->set_selected_llh_direct_public(lat_deg, lon_deg, h_m);
-  /* Auto-zoom for 50m visibility */
-  w->auto_zoom_for_location_public(lat_deg, lon_deg);
 }
 
 extern "C" int map_gui_get_preview_prn(void) {

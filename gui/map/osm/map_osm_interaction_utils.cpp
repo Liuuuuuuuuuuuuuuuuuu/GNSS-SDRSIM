@@ -34,6 +34,12 @@ bool map_osm_handle_press(const QPoint &pos, Qt::MouseButton button,
       return true;
     }
 
+    if (!running_ui && !rects.rid_controller_btn_rect.isEmpty() &&
+        rects.rid_controller_btn_rect.contains(pos)) {
+      if (actions.open_rid_controller) actions.open_rid_controller();
+      return true;
+    }
+
     if (jam_locked && !rects.dark_mode_btn_rect.isEmpty() &&
         rects.dark_mode_btn_rect.contains(pos)) {
       return true;
@@ -42,6 +48,12 @@ bool map_osm_handle_press(const QPoint &pos, Qt::MouseButton button,
     if (!rects.dark_mode_btn_rect.isEmpty() &&
         rects.dark_mode_btn_rect.contains(pos)) {
       if (actions.toggle_dark_mode) actions.toggle_dark_mode();
+      if (actions.update_rect) actions.update_rect(rects.osm_panel_rect);
+      return true;
+    }
+
+    if (!rects.sector_btn_rect.isEmpty() && rects.sector_btn_rect.contains(pos)) {
+      if (actions.toggle_sector) actions.toggle_sector();
       if (actions.update_rect) actions.update_rect(rects.osm_panel_rect);
       return true;
     }

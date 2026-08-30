@@ -750,8 +750,12 @@ private:
     }
 
     static double gps_sow() {
+    #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
         const QDateTime gps_epoch(QDate(1980, 1, 6), QTime(0, 0),
-                                  QTimeZone::UTC);
+                      QTimeZone::UTC);
+    #else
+        const QDateTime gps_epoch(QDate(1980, 1, 6), QTime(0, 0), Qt::UTC);
+    #endif
         const QDateTime now = QDateTime::currentDateTimeUtc();
         const qint64 ms = gps_epoch.msecsTo(now);
         const double sec = static_cast<double>(ms) / 1000.0;

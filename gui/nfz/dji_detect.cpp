@@ -67,6 +67,8 @@ static bool is_ble_rid_source(const QString& source) {
 static bool is_rid_source(const QString& source) {
     return source == QStringLiteral("wifi-rid") ||
            source == QStringLiteral("wifi-nan-rid") ||
+           source == QStringLiteral("esp32-rid") ||
+           source == QStringLiteral("usrp-rid") ||
            is_ble_rid_source(source);
 }
 
@@ -155,7 +157,10 @@ DjiDetectManager::DjiDetectManager(QObject* parent,
                                    std::function<void(const DjiDetectStatus&)> on_update)
     : on_update_cb_(std::move(on_update)) {
     const bool realtime = rid_realtime_enabled();
-    hold_timeout_ms_ = env_int_clamped("BDS_RID_HOLD_MS", realtime ? 3500 : 15000, 500, 60000);
+    // Packet freshness: a UAV exists only while recent RID packets keep
+    // refreshing it. Use the same short default for live and simulated input
+    // so stale rows, markers and trajectories disappear together.
+    hold_timeout_ms_ = env_int_clamped("BDS_RID_HOLD_MS", 3000, 500, 60000);
 
     append_filter_csv(blacklist_ids_, std::getenv("BDS_RID_BLOCK_IDS"));
     append_filter_csv(blacklist_ids_, std::getenv("BDS_WIFI_RID_BLOCK_IDS"));
@@ -175,12 +180,22 @@ DjiDetectManager::DjiDetectManager(QObject* parent,
 }
 
 void DjiDetectManager::set_enabled(bool enabled) {
-    std::lock_guard<std::mutex> lk(mtx_);
-    enabled_ = enabled;
-    if (!enabled_) {
-        targets_.clear();
-        apply_status(false, 0.0, QStringLiteral("disabled"), QString(), QString(),
-                     0, QString());
+    {
+        std::lock_guard<std::mutex> lk(mtx_);
+        enabled_ = enabled;
+        if (!enabled_) {
+            targets_.clear();
+            apply_status(false, 0.0, QStringLiteral("disabled"), QString(), QString(),
+                         0, QString());
+        }
+    }
+    // readyRead is edge-triggered by Qt.  If packets arrived while reception
+    // was disabled, changing the flag alone may leave an already-readable UDP
+    // socket dormant forever.  Queue an explicit drain/ingest pass when TX is
+    // enabled so the first Controller POS is never missed.
+    if (enabled && udp_) {
+        QMetaObject::invokeMethod(
+            udp_, [this]() { on_ready_read(); }, Qt::QueuedConnection);
     }
 }
 
@@ -348,15 +363,19 @@ std::vector<DjiDetectTargetSnapshot> DjiDetectManager::targets_snapshot() const 
         const TargetEntry& e = kv.second;
         DjiDetectTargetSnapshot s;
         s.device_id = e.device_id;
+        s.mac = e.mac;
         s.source = e.source;
         s.vendor = e.vendor;
         s.model = e.model;
         s.oui = e.oui;
         s.essid = e.essid;
         s.security = e.security;
+        s.capture_backend = e.capture_backend;
+        s.capture_verified = e.capture_verified;
         s.channel = e.channel;
         s.beacon_count = e.beacon_count;
         s.data_count = e.data_count;
+        s.frame_counter = e.frame_counter;
         s.confidence = e.confidence;
         s.rssi_dbm = e.rssi_dbm;
         s.bearing_deg = e.bearing_deg;
@@ -371,7 +390,19 @@ std::vector<DjiDetectTargetSnapshot> DjiDetectManager::targets_snapshot() const 
         s.whitelisted = e.whitelisted;
         s.heading_deg = e.heading_deg;
         s.speed_mps = e.speed_mps;
+        s.has_speed = e.has_speed;
+        s.radial_velocity_mps = e.radial_velocity_mps;
         s.has_velocity = e.has_velocity;
+        s.trajectory.reserve(e.pos_history.size());
+        for (const auto& point : e.pos_history) {
+            s.trajectory.push_back(
+                {point.ts_ms, point.bearing_deg, point.distance_m});
+        }
+        s.geo_trajectory.reserve(e.geo_history.size());
+        for (const auto& point : e.geo_history) {
+            s.geo_trajectory.push_back(
+                {point.ts_ms, point.lat, point.lon});
+        }
         s.last_seen_ms = e.last_seen_ms;
         out.push_back(std::move(s));
     }
@@ -386,6 +417,26 @@ std::vector<DjiDetectTargetSnapshot> DjiDetectManager::targets_snapshot() const 
         return a.confidence > b.confidence;
     });
     return out;
+}
+
+void DjiDetectManager::clear_target_trajectories() {
+    std::lock_guard<std::mutex> lk(mtx_);
+    for (auto& item : targets_) {
+        TargetEntry& entry = item.second;
+        entry.pos_history.clear();
+        entry.geo_history.clear();
+        entry.has_speed = false;
+        entry.has_velocity = false;
+        entry.speed_mps = 0.0;
+        entry.radial_velocity_mps = 0.0;
+    }
+}
+
+void DjiDetectManager::clear_targets() {
+    std::lock_guard<std::mutex> lk(mtx_);
+    targets_.clear();
+    apply_status(false, 0.0, QStringLiteral("cleared"), QString(), QString(),
+                 0, QString());
 }
 
 DjiRidDiagSnapshot DjiDetectManager::last_rid_diag_snapshot() const {
@@ -405,7 +456,19 @@ DjiRidIdentityLockSnapshot DjiDetectManager::last_rid_identity_lock_snapshot() c
 
 void DjiDetectManager::on_ready_read() {
     std::lock_guard<std::mutex> lk(mtx_);
-    if (!enabled_ || manual_override_enabled_ || !udp_) {
+    if (!udp_) {
+        return;
+    }
+
+    // Always consume datagrams while gated off.  They belong to the
+    // pre-transmission period and must neither fill the kernel receive queue
+    // nor appear later as stale UAV positions after TX_STATE,1.
+    if (!enabled_ || manual_override_enabled_) {
+        while (udp_->hasPendingDatagrams()) {
+            QByteArray discarded;
+            discarded.resize((int)udp_->pendingDatagramSize());
+            udp_->readDatagram(discarded.data(), discarded.size());
+        }
         return;
     }
 
@@ -462,6 +525,10 @@ void DjiDetectManager::on_ready_read() {
         int channel = 0;
         quint64 beacon_count = 0;
         quint64 data_count = 0;
+        quint64 frame_counter = 0;
+        bool capture_only = false;
+        bool capture_verified = false;
+        QString capture_backend;
         if (meta_doc.isObject()) {
             const QJsonObject meta = meta_doc.object();
             essid = meta.value("essid").toString();
@@ -469,6 +536,10 @@ void DjiDetectManager::on_ready_read() {
             channel = meta.value("channel").toInt(0);
             beacon_count = (quint64)meta.value("beacon_count").toDouble(0.0);
             data_count = (quint64)meta.value("data_count").toDouble(0.0);
+            frame_counter = (quint64)meta.value("frame_counter").toDouble(0.0);
+            capture_only = meta.value("capture_only").toBool(false);
+            capture_verified = meta.value("capture_verified").toBool(false);
+            capture_backend = meta.value("capture_backend").toString();
         }
 
         const QString raw_mac = normalize_device_id(meta_object.value("mac").toString());
@@ -546,22 +617,50 @@ void DjiDetectManager::on_ready_read() {
             entry.vendor = vendor;
             entry.model = model;
             entry.oui = oui;
-            entry.essid = essid;
-            entry.security = security;
-            entry.channel = channel;
+            if (!essid.isEmpty()) entry.essid = essid;
+            if (!security.isEmpty()) entry.security = security;
+            if (channel > 0) entry.channel = channel;
+            if (capture_verified) entry.capture_verified = true;
+            if (!capture_backend.isEmpty()) entry.capture_backend = capture_backend;
             entry.beacon_count = beacon_count;
             entry.data_count = data_count;
+            entry.frame_counter = frame_counter;
             entry.confidence = clamp01(confidence);
-            entry.rssi_dbm = rssi_dbm;
-            entry.has_rssi = has_rssi;
-            entry.bearing_deg = bearing_deg;
-            entry.has_bearing = has_bearing;
-            entry.distance_m = distance_m;
-            entry.has_distance = has_distance;
+            if (!capture_only) {
+                entry.rssi_dbm = rssi_dbm;
+                entry.has_rssi = has_rssi;
+                entry.bearing_deg = bearing_deg;
+                entry.has_bearing = has_bearing;
+                entry.distance_m = distance_m;
+                entry.has_distance = has_distance;
+            }
             if (has_geo) {
+                if (capture_only) {
+                    // tshark confirms and displays the exact packet coordinates,
+                    // but must not append a second point to the radar trajectory.
+                    entry.has_geo = true;
+                    entry.drone_lat = drone_lat;
+                    entry.drone_lon = drone_lon;
+                } else {
                 const bool realtime = rid_realtime_enabled();
-                const int geo_hist_max = realtime ? 3 : 7;
-                const qint64 geo_window_ms = realtime ? 2200 : 12000;
+                const int geo_hist_max = realtime ? 100 : 120;
+                const qint64 geo_window_ms = realtime ? 12000 : 20000;
+                // Ground speed is based on two consecutive decoded RID GPS
+                // fixes for this UAV. Capture-only tshark corroboration never
+                // reaches this branch, so the same packet is not counted twice.
+                if (!entry.geo_history.empty()) {
+                    const auto& previous = entry.geo_history.back();
+                    const double dt_s = (now_ms - previous.ts_ms) / 1000.0;
+                    if (dt_s > 0.01 && dt_s <= 20.0) {
+                        const double step_m = haversine_m_local(
+                            previous.lat, previous.lon, drone_lat, drone_lon);
+                        const double speed_mps = step_m / dt_s;
+                        if (std::isfinite(speed_mps)) {
+                            entry.speed_mps = speed_mps;
+                            entry.has_speed = true;
+                        }
+                    }
+                }
                 entry.geo_history.push_back({now_ms, drone_lat, drone_lon});
                 while ((int)entry.geo_history.size() > geo_hist_max) {
                     entry.geo_history.pop_front();
@@ -593,8 +692,11 @@ void DjiDetectManager::on_ready_read() {
                     entry.drone_lat = median_value(glat);
                     entry.drone_lon = median_value(glon);
                 }
+                }
             }
-            entry.confirmed_dji = detected;
+            // Keep a confirmed RID target visible across transient decode gaps.
+            // The normal last-seen timeout still removes a target after signal loss.
+            entry.confirmed_dji = entry.confirmed_dji || detected;
             entry.whitelist_hint = whitelist_hint;
             entry.whitelisted = whitelisted;
             entry.last_seen_ms = now_ms;
@@ -621,7 +723,7 @@ void DjiDetectManager::on_ready_read() {
             }
 
             // --- Trajectory estimation -------------------------------------------
-            if (has_bearing && has_distance && distance_m > 0.0) {
+            if (!capture_only && has_bearing && has_distance && distance_m > 0.0) {
                 TargetEntry::PosHistEntry ph{now_ms, bearing_deg, distance_m};
                 entry.pos_history.push_back(ph);
                 if ((int)entry.pos_history.size() > TargetEntry::kPosHistMax) {
@@ -639,7 +741,8 @@ void DjiDetectManager::on_ready_read() {
                         const double vn = (n1 - n0) / dt_s;
                         const double ve = (e1 - e0) / dt_s;
                         const double sp = std::sqrt(vn * vn + ve * ve);
-                        entry.speed_mps = sp;
+                        entry.radial_velocity_mps =
+                            (last.distance_m - first.distance_m) / dt_s;
                         if (sp > 0.5) {
                             double hdg = std::atan2(ve, vn) * 180.0 / M_PI;
                             if (hdg < 0.0) hdg += 360.0;
@@ -923,9 +1026,13 @@ void DjiDetectManager::update_last_rid_diag_locked(const QByteArray& payload,
     s.has_sample = true;
     s.protocol = is_ble_rid_source(source)
                      ? QStringLiteral("BLE")
-                     : ((source == QStringLiteral("wifi-nan-rid"))
-                            ? QStringLiteral("Wi-Fi NAN")
-                            : QStringLiteral("Wi-Fi"));
+                     : ((source == QStringLiteral("esp32-rid"))
+                            ? QStringLiteral("ESP32 802.11b via USRP RX2")
+                            : ((source == QStringLiteral("usrp-rid"))
+                            ? QStringLiteral("USRP 802.11b")
+                            : ((source == QStringLiteral("wifi-nan-rid"))
+                                   ? QStringLiteral("Wi-Fi NAN")
+                                   : QStringLiteral("Wi-Fi"))));
     s.distance_m = distance_m;
     s.has_distance = has_distance && (distance_m > 0.0);
 

@@ -32,18 +32,22 @@ void MapWidget::refresh_tick_timer() {
                       (g_tx_active.load() && since_tx >= 0 && since_tx < 2500);
     }
 
-    const bool map_busy = dragging_osm_ || !tile_pending_.empty();
+    const bool map_busy = !tile_pending_.empty();
     const bool animating = has_preview_segment_ || crossbow_has_mouse_;
 
     if (tutorial_overlay_visible_) {
       // Keep tutorial animation smooth at baseline 60Hz cadence.
       interval_ms = 16;
-    } else if (startup_boost || map_busy || animating) {
-      // High-motion/map-fill path: ~100Hz for smoother map/path animation.
+    } else if (dragging_osm_ || animating) {
+      // Direct manipulation stays highly responsive.
       interval_ms = 10;
+    } else if (startup_boost || map_busy) {
+      // Tile decode/composition already uses a 33 ms batch timer; running the
+      // full scene loop at 100 Hz here only steals time from map painting.
+      interval_ms = 16;
     } else if (running_ui && interference_selection == 2) {
-      // Crossbow radar mode: ~83Hz.
-      interval_ms = 12;
+      // Keep the map and radar responsive at the normal display cadence.
+      interval_ms = 16;
     } else if (running_ui) {
       // Active runtime view: ~83Hz, still bounded to reduce signal impact.
       interval_ms = 12;
@@ -117,6 +121,8 @@ void MapWidget::draw_control_panel(QPainter &p, int win_width, int win_height) {
           }
         } else if (t.confirmed_dji || t.source == QStringLiteral("bt-le-rid") ||
              t.source == QStringLiteral("ble-rid") ||
+                   t.source == QStringLiteral("esp32-rid") ||
+                   t.source == QStringLiteral("usrp-rid") ||
                    t.source == QStringLiteral("wifi-nan-rid") ||
                    t.source == QStringLiteral("wifi-rid") ||
                    t.source == QStringLiteral("aoa-passive")) {
@@ -135,7 +141,9 @@ void MapWidget::draw_control_panel(QPainter &p, int win_width, int win_height) {
             rp.is_ble_rid = (t.source == QStringLiteral("bt-le-rid") ||
                              t.source == QStringLiteral("ble-rid"));
             rp.is_wifi_rid = (t.source == QStringLiteral("wifi-rid") ||
-                              t.source == QStringLiteral("wifi-nan-rid"));
+                              t.source == QStringLiteral("wifi-nan-rid") ||
+                              t.source == QStringLiteral("esp32-rid") ||
+                              t.source == QStringLiteral("usrp-rid"));
             if ((int)in.radar_points.size() < 12) {
               in.radar_points.push_back(rp);
             }
@@ -176,62 +184,13 @@ void MapWidget::draw_control_panel(QPainter &p, int win_width, int win_height) {
 }
 
 bool MapWidget::request_crossbow_unlock_with_sudo_prompt() {
-  bool already_unlocked = false;
-  {
-    std::lock_guard<std::mutex> lk(g_ctrl_mtx);
-    already_unlocked = g_ctrl.crossbow_unlocked;
-  }
-  if (already_unlocked) {
-    return true;
-  }
-
-  bool ok = false;
-  const QString title = gui_i18n_text(ui_language_, "label.crossbow");
-  const QString prompt = gui_language_is_zh_tw(ui_language_)
-                             ? QString::fromUtf8("輸入 sudo 密碼以啟用 CROSSBOW（並啟動 WiFi/BLE 偵測）")
-                             : QString("Enter sudo password to unlock CROSSBOW (enable WiFi/BLE detection)");
-  const QString password = QInputDialog::getText(
-      this, title, prompt, QLineEdit::Password, QString(), &ok);
-  if (!ok) {
-    return false;
-  }
-  if (password.isEmpty()) {
-    map_gui_push_alert(1, gui_language_is_zh_tw(ui_language_)
-                             ? "未輸入密碼，未啟用 CROSSBOW"
-                             : "No password entered. CROSSBOW remains locked.");
-    return false;
-  }
-
-  QProcess proc;
-  QStringList args;
-  args << "-S" << "-v";
-  proc.start(QStringLiteral("sudo"), args);
-  if (!proc.waitForStarted(3000)) {
-    map_gui_push_alert(2, gui_language_is_zh_tw(ui_language_)
-                             ? "無法啟動 sudo 驗證程序"
-                             : "Failed to start sudo validation process.");
-    return false;
-  }
-  QByteArray input = password.toUtf8();
-  input.push_back('\n');
-  proc.write(input);
-  proc.closeWriteChannel();
-  if (!proc.waitForFinished(5000) || proc.exitStatus() != QProcess::NormalExit ||
-      proc.exitCode() != 0) {
-    map_gui_push_alert(2, gui_language_is_zh_tw(ui_language_)
-                             ? "sudo 密碼驗證失敗，CROSSBOW 未啟用"
-                             : "sudo authentication failed. CROSSBOW remains locked.");
-    return false;
-  }
-
   {
     std::lock_guard<std::mutex> lk(g_ctrl_mtx);
     g_ctrl.crossbow_unlocked = true;
   }
+  // Keep the legacy request path harmless for callers, but never prompt for
+  // or validate a password. Crossbow is enabled at startup as a normal mode.
   g_gui_crossbow_unlock_req.fetch_add(1);
-  map_gui_push_alert(0, gui_language_is_zh_tw(ui_language_)
-                           ? "CROSSBOW 已解鎖，WiFi/BLE 偵測已啟用"
-                           : "CROSSBOW unlocked. WiFi/BLE detection enabled.");
   return true;
 }
 

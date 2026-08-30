@@ -144,6 +144,22 @@ void MapWidget::onTick() {
     interference_selection = g_ctrl.interference_selection;
   }
 
+  // Controller lifetime is owned by an active GUI Crossbow session.
+  if (running_ui && interference_selection == 2) {
+    const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+    if (now_ms - controller_keepalive_last_ms_ >= 500) {
+      send_esp32_controller_command(QByteArrayLiteral("CROSSBOW_ACTIVE"));
+      if (has_selected_llh_) {
+        send_esp32_controller_command(
+            QStringLiteral("SET_CENTER,%1,%2")
+                .arg(selected_lat_deg_, 0, 'f', 8)
+                .arg(selected_lon_deg_, 0, 'f', 8)
+                .toLatin1());
+      }
+      controller_keepalive_last_ms_ = now_ms;
+    }
+  }
+
   // Crossbow backend policy:
   // 100~25m => spoof guidance, and only when target follows spoof direction
   // and enters 10~15m does backend signal path switch to JAM.
@@ -182,12 +198,6 @@ void MapWidget::onTick() {
       if (nearest_hostile_m > 25.0 && nearest_hostile_m <= 100.0 &&
           !crossbow_spoof_zone_latched_) {
         crossbow_spoof_zone_latched_ = true;
-        map_gui_push_alert(
-            1,
-            QString("Crossbow spoof engagement zone (target %.0fm)")
-                .arg(nearest_hostile_m)
-                .toUtf8()
-                .constData());
       }
       if (nearest_hostile_m > 100.0 || nearest_hostile_m < 0.0) {
         crossbow_spoof_zone_latched_ = false;
@@ -231,11 +241,40 @@ void MapWidget::onTick() {
     crossbow_auto_jam_latched_ = false;
     crossbow_spoof_zone_latched_ = false;
     crossbow_landing_hint_alerted_ = false;
+    crossbow_power_optimizer_.reset();
+    crossbow_power_decision_ = PowerSectorDecision{};
+    crossbow_power_last_tp_ = std::chrono::steady_clock::time_point{};
   }
 
   // Track crossbow START and reset spoof-following state.
   if (running_ui && interference_selection == 2 && crossbow_start_ms_ == 0) {
+    // A new Crossbow session always starts with an empty capture/radar view.
+    // Targets appear only after an external RID transmitter starts sending.
+    if (dji_detect_mgr_) {
+      dji_detect_mgr_->set_enabled(false);
+      dji_detect_mgr_->clear_targets();
+    }
+    crossbow_power_optimizer_.reset();
+    crossbow_power_decision_ = PowerSectorDecision{};
+    crossbow_active_sector_ = 0;
+    crossbow_sector_counts_ = {0, 0, 0};
     crossbow_start_ms_ = QDateTime::currentMSecsSinceEpoch();
+    // Crossbow runtime is centered on the user-selected OSM point at exactly
+    // 1.00X relative zoom. In Crossbow, 1.00X is calibrated so the OSM scale
+    // bar reads 100 m. The map is locked for the rest of this run.
+    if (has_selected_llh_) {
+      osm_zoom_ = crossbow_zoom_for_100m_scale(selected_lat_deg_);
+      crossbow_selected_zoom_ = osm_zoom_;
+      osm_zoom_base_ = osm_zoom_;
+      osm_center_px_x_ = osm_lon_to_world_x(selected_lon_deg_, osm_zoom_);
+      osm_center_px_y_ = osm_lat_to_world_y(selected_lat_deg_, osm_zoom_);
+      normalize_osm_center();
+      request_visible_tiles();
+      osm_bg_needs_redraw_ = true;
+      osm_bg_cache_valid_ = false;
+      crossbow_auto_overview_done_ = true;
+      update(osm_panel_rect_);
+    }
     crossbow_spoof_following_ = false;
     crossbow_spoof_following_alerted_ = false;
     crossbow_beam_bearing_deg_ = crossbow_direction_locked_ ? crossbow_locked_bearing_deg_ : 0.0;
@@ -250,6 +289,8 @@ void MapWidget::onTick() {
     crossbow_spoof_following_alerted_ = false;
     crossbow_spoof_zone_latched_ = false;
     crossbow_landing_hint_alerted_ = false;
+    crossbow_active_sector_ = 0;
+    crossbow_sector_counts_ = {0, 0, 0};
   }
 
   // Spoof-following detection:
@@ -296,10 +337,42 @@ void MapWidget::onTick() {
 
   if (running_ui != last_running_ui) {
     last_running_ui = running_ui;
+    if (running_ui && interference_selection == 2) {
+      launch_esp32_rid_controller(this);
+    }
     if (!running_ui) {
       g_gui_reset_waterfall_req.fetch_add(1);
+      if (dji_detect_mgr_)
+        dji_detect_mgr_->clear_targets();
+      // Restore the normal detector policy outside a Crossbow session.  A new
+      // Crossbow START will lock it again until Controller TX_STATE,1.
+      if (dji_detect_mgr_)
+        dji_detect_mgr_->set_enabled(true);
+      controller_transmission_active_ = false;
+      if (live_map_refresh_timer_)
+        live_map_refresh_timer_->stop();
+      crossbow_power_optimizer_.reset();
+      crossbow_power_decision_ = PowerSectorDecision{};
+      crossbow_active_sector_ = 0;
+      crossbow_sector_counts_ = {0, 0, 0};
+      {
+        std::lock_guard<std::mutex> lk(g_ctrl_mtx);
+        g_ctrl.llh_ready = false;
+      }
+      has_selected_llh_ = false;
+      has_preview_segment_ = false;
+      preview_polyline_.clear();
+      {
+        std::lock_guard<std::mutex> lk(g_path_seg_mtx);
+        g_path_segments.clear();
+      }
+      close_esp32_rid_controller();
     }
-    osm_bg_needs_redraw_ = true;
+    // Starting may change the viewport and therefore needs a new static map
+    // composition. Stopping only clears dynamic overlays; preserve the last
+    // valid OSM background to avoid a black loading frame.
+    if (running_ui)
+      osm_bg_needs_redraw_ = true;
     update(QRect(0, 0, width() / 2, height()));
   }
 
@@ -341,8 +414,7 @@ void MapWidget::onTick() {
   }
 
   const bool tx_active_now = g_tx_active.load();
-  const bool crossbow_staging_panel =
-      running_ui && (interference_selection == 2) && !tx_active_now;
+  const bool crossbow_staging_panel = (interference_selection == 2 && running_ui);
   if (!running_ui) {
     last_tx_active = false;
   } else if (tx_active_now != last_tx_active) {
@@ -462,7 +534,10 @@ void MapWidget::onTick() {
       if (time_dirty || scene_dirty || spec_draw_tick || waterfall_dirty) {
         update(bottom_right_rect);
       }
-    } else if (running_ui) {
+    }
+    if (running_ui) {
+      // OSM left-panel clock/label must keep refreshing even while the
+      // Crossbow Live Capture staging panel replaces the bottom-right panel.
       static long long last_runtime_sec = -1;
       long long runtime_sec = 0;
       {
@@ -478,7 +553,7 @@ void MapWidget::onTick() {
         last_runtime_sec = runtime_sec;
         update(osm_runtime_rect_);
       }
-    } else if (time_dirty) {
+    } else if (!crossbow_staging_panel && time_dirty) {
       update(bottom_right_rect);
     }
 
@@ -573,12 +648,14 @@ void MapWidget::draw_map_panel(QPainter &p, const QRect &map_rect) {
 
   QColor color_border("#c6d4e6");
 
-    const bool show_crossbow_radar =
-      st.running_ui && (st.interference_selection == 2);
+  // Crossbow radar must only appear after START is pressed, matching
+  // spoof/jam behaviour (selecting the mode alone does nothing).
+  const bool show_crossbow_radar = (st.interference_selection == 2 && st.running_ui);
   if (show_crossbow_radar) {
     const QRect radar_rect = map_rect.adjusted(8, 8, -8, -8);
     const QPoint c = radar_rect.center();
-    const int r = std::max(36, std::min(radar_rect.width(), radar_rect.height()) / 2 - 16);
+    const int r = std::max(
+        36, std::min(radar_rect.width(), radar_rect.height()) / 2 - 7);
 
     QLinearGradient panel_grad(radar_rect.topLeft(), radar_rect.bottomLeft());
     panel_grad.setColorAt(0.0, QColor("#0c1d2f"));
@@ -588,22 +665,58 @@ void MapWidget::draw_map_panel(QPainter &p, const QRect &map_rect) {
     p.drawRoundedRect(radar_rect, 10, 10);
 
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.setPen(QPen(QColor(64, 168, 94, 125), 1));
-    p.setBrush(Qt::NoBrush);
-    p.drawEllipse(c, r, r);
-    p.drawEllipse(c, (int)std::llround(r * 0.66), (int)std::llround(r * 0.66));
-    p.drawEllipse(c, (int)std::llround(r * 0.33), (int)std::llround(r * 0.33));
-    p.drawLine(c.x() - r, c.y(), c.x() + r, c.y());
-    p.drawLine(c.x(), c.y() - r, c.x(), c.y() + r);
 
-    const double max_range_m = 300.0;
-    const double ring_marks[] = {25.0, 50.0, 100.0, 200.0, 300.0};
-    for (double m : ring_marks) {
-      const double rr = (m / max_range_m) * r;
+    // Use the Controller's configured radial range as the common scale shared
+    // by the Controller preview, GUI radar, and OSM overview.
+    const double square_half_m = std::max(10.0, controller_boundary_half_m_);
+    const double circle_radius_m = 150.0;
+    const double max_range_m = square_half_m;
+    const double scale_px_per_m = (double)r / max_range_m;
+
+    // Configured maximum center-distance boundary.
+    {
+      const int half_px = (int)std::llround(square_half_m * scale_px_per_m);
+      p.setPen(QPen(QColor(255, 255, 255, 200), 2));
+      p.setBrush(Qt::NoBrush);
+      p.drawEllipse(c, half_px, half_px);
+    }
+
+    p.save();
+    QFont ring_font = p.font();
+    ring_font.setPointSize(std::max(8, ring_font.pointSize() - 1));
+    ring_font.setBold(true);
+    p.setFont(ring_font);
+    struct RingSpec { double radius_m; QColor color; Qt::PenStyle style; bool labeled; };
+    const RingSpec rings[] = {
+        {10.0, QColor(150, 255, 170, 220), Qt::DotLine, true},
+        {100.0, QColor(120, 175, 255, 220), Qt::DashLine, true},
+        {circle_radius_m, QColor(64, 224, 208, 230), Qt::SolidLine, false},
+        {controller_minimum_distance_m_, QColor(245, 158, 11, 230),
+         Qt::DashLine, true},
+        {max_range_m, QColor(255, 255, 255, 220), Qt::SolidLine, true},
+    };
+    for (const auto &ring : rings) {
+      if (ring.radius_m <= 0.0 || ring.radius_m > max_range_m)
+        continue;
+      const double rr = ring.radius_m * scale_px_per_m;
       const int rp = (int)std::llround(std::max(3.0, rr));
-      p.setPen(QPen(QColor(46, 204, 113, m >= 100.0 ? 140 : 110), 1,
-                    m == 25.0 ? Qt::DashLine : Qt::SolidLine));
+      p.setPen(QPen(ring.color, 2, ring.style));
+      p.setBrush(Qt::NoBrush);
       p.drawEllipse(c, rp, rp);
+      if (ring.labeled) {
+        const QPointF label_pos(c.x() + rr + 4.0, c.y() - 3.0);
+        p.setPen(ring.color);
+        p.drawText(label_pos, QStringLiteral("%1 m").arg((int)ring.radius_m));
+      }
+    }
+    p.restore();
+
+    // Center marker: yellow "x", matching the simulator's symbol="x" marker.
+    {
+      const int m = 6;
+      p.setPen(QPen(QColor(255, 235, 59, 230), 2));
+      p.drawLine(c.x() - m, c.y() - m, c.x() + m, c.y() + m);
+      p.drawLine(c.x() - m, c.y() + m, c.x() + m, c.y() - m);
     }
 
     p.setRenderHint(QPainter::Antialiasing, true);
@@ -625,42 +738,69 @@ void MapWidget::draw_map_panel(QPainter &p, const QRect &map_rect) {
         return brg;
       };
 
+      struct RadarTarget {
+        const DjiDetectTargetSnapshot *target = nullptr;
+        double bearing_deg = 0.0;
+        double distance_m = 0.0;
+        long long age_ms = 0;
+        QColor color;
+        QPoint position;
+      };
+      std::vector<RadarTarget> radar_targets;
+      std::vector<PowerSectorSample> sector_samples;
+      const long long now_epoch_ms =
+          (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+              std::chrono::system_clock::now().time_since_epoch()).count();
+      const long long render_epoch_ms = now_epoch_ms - 130;
+
       for (const auto &t : snap) {
+        if (!target_within_controller_count(t.device_id)) {
+          continue;
+        }
+        if (t.has_geo && !target_inside_controller_boundary(
+                             t.drone_lat, t.drone_lon)) {
+          continue;
+        }
         double used_bearing = t.bearing_deg;
         double used_distance = t.distance_m;
         bool used_has_bearing = t.has_bearing;
         bool used_has_distance = t.has_distance;
         if (t.has_geo && receiver_valid) {
+          double smooth_lat = t.drone_lat;
+          double smooth_lon = t.drone_lon;
+          if (t.geo_trajectory.size() >= 2) {
+            for (size_t gi = 1; gi < t.geo_trajectory.size(); ++gi) {
+              const auto &a = t.geo_trajectory[gi - 1];
+              const auto &b = t.geo_trajectory[gi];
+              if (render_epoch_ms < a.timestamp_ms ||
+                  render_epoch_ms > b.timestamp_ms ||
+                  b.timestamp_ms <= a.timestamp_ms)
+                continue;
+              const double f = std::clamp(
+                  (double)(render_epoch_ms - a.timestamp_ms) /
+                      (double)(b.timestamp_ms - a.timestamp_ms),
+                  0.0, 1.0);
+              smooth_lat = a.lat + (b.lat - a.lat) * f;
+              double lon_step = b.lon - a.lon;
+              while (lon_step > 180.0) lon_step -= 360.0;
+              while (lon_step < -180.0) lon_step += 360.0;
+              smooth_lon = wrap_lon_deg(a.lon + lon_step * f);
+              break;
+            }
+          }
           used_distance = distance_m_approx(receiver_lat, receiver_lon,
-                                            t.drone_lat, t.drone_lon);
+                                            smooth_lat, smooth_lon);
           used_bearing = bearing_from_to_deg(receiver_lat, receiver_lon,
-                                             t.drone_lat, t.drone_lon);
+                                             smooth_lat, smooth_lon);
           used_has_bearing = std::isfinite(used_bearing);
           used_has_distance = std::isfinite(used_distance) && used_distance > 0.0;
         }
 
-        const long long now_epoch_ms = (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::system_clock::now().time_since_epoch()).count();
         const long long age_ms_raw = now_epoch_ms - (long long)t.last_seen_ms;
         const long long age_ms = std::max(0LL, std::min(2000LL, age_ms_raw));
-        if (t.has_velocity && used_has_bearing && used_has_distance && age_ms > 0) {
-          const double age_s = (double)age_ms * 0.001;
-          const double speed_mps = std::max(0.0, std::min(80.0, t.speed_mps));
-          const double hdg_rad = t.heading_deg * M_PI / 180.0;
-          const double brg_rad = used_bearing * M_PI / 180.0;
-
-          // Convert polar target to local NE frame, forward-predict by speed*age.
-          double n = used_distance * std::cos(brg_rad);
-          double e = used_distance * std::sin(brg_rad);
-          n += std::cos(hdg_rad) * speed_mps * age_s;
-          e += std::sin(hdg_rad) * speed_mps * age_s;
-
-          used_distance = std::sqrt(n * n + e * e);
-          used_bearing = std::atan2(e, n) * 180.0 / M_PI;
-          if (used_bearing < 0.0) used_bearing += 360.0;
-          used_has_bearing = std::isfinite(used_bearing);
-          used_has_distance = std::isfinite(used_distance) && used_distance > 0.0;
-        }
+        // Never forward-predict a target from speed/heading. Radar positions
+        // come only from received measurements; geolocated RID targets use
+        // interpolation strictly between two already received GPS fixes.
 
         if (t.whitelisted || !used_has_bearing || !used_has_distance || used_distance <= 0.0) {
           continue;
@@ -669,6 +809,8 @@ void MapWidget::draw_map_panel(QPainter &p, const QRect &map_rect) {
             (t.confirmed_dji || t.source == QStringLiteral("aoa-passive") ||
              t.source == QStringLiteral("bt-le-rid") ||
              t.source == QStringLiteral("ble-rid") ||
+             t.source == QStringLiteral("esp32-rid") ||
+             t.source == QStringLiteral("usrp-rid") ||
              t.source == QStringLiteral("wifi-nan-rid") ||
              t.source == QStringLiteral("wifi-rid"));
         if (!drawable_target) {
@@ -676,7 +818,7 @@ void MapWidget::draw_map_panel(QPainter &p, const QRect &map_rect) {
         }
 
         const double norm = std::max(0.0, std::min(1.0, used_distance / max_range_m));
-        const double rr = std::max(6.0, (1.0 - norm) * r);
+      const double rr = std::max(0.0, norm * r);
         const double ang = (used_bearing - 90.0) * M_PI / 180.0;
         const int x = c.x() + (int)std::llround(std::cos(ang) * rr);
         const int y = c.y() + (int)std::llround(std::sin(ang) * rr);
@@ -685,28 +827,277 @@ void MapWidget::draw_map_panel(QPainter &p, const QRect &map_rect) {
             (t.confirmed_dji || t.source == QStringLiteral("aoa-passive"))
                 ? QColor(255, 85, 85, 230)
                 : ((t.source == QStringLiteral("wifi-rid") ||
-                    t.source == QStringLiteral("wifi-nan-rid"))
+                    t.source == QStringLiteral("wifi-nan-rid") ||
+                    t.source == QStringLiteral("esp32-rid") ||
+                    t.source == QStringLiteral("usrp-rid"))
                        ? QColor(132, 204, 22, 220)
                        : QColor(56, 189, 248, 230));
+        radar_targets.push_back(
+            {&t, used_bearing, used_distance, age_ms, point_color, QPoint(x, y)});
+        // Targets from 150 m to the Controller maximum remain visible as
+        // preparation/reference data, but only the primary <=150 m zone may
+        // influence sector selection and signal direction.
+        if (used_distance <= 150.0) {
+          sector_samples.push_back(
+              {t.device_id, used_bearing, used_distance,
+               t.radial_velocity_mps});
+        }
+      }
+
+      // Fixed 360-degree partition: [0,120), [120,240), [240,360).
+      // Never rotate the sectors. The sector containing the most detected
+      // UAVs lights up; keep the previous winner on ties to prevent flicker.
+      crossbow_sector_counts_ = {0, 0, 0};
+      for (const auto &sample : sector_samples) {
+        double bearing = std::fmod(sample.bearing_deg + 360.0, 360.0);
+        const int sector = std::min(2, (int)(bearing / 120.0));
+        ++crossbow_sector_counts_[(size_t)sector];
+      }
+      int best_sector = std::clamp(crossbow_active_sector_, 0, 2);
+      for (int sector = 0; sector < 3; ++sector) {
+        if (crossbow_sector_counts_[(size_t)sector] >
+            crossbow_sector_counts_[(size_t)best_sector])
+          best_sector = sector;
+      }
+      crossbow_active_sector_ = best_sector;
+      crossbow_power_decision_ = PowerSectorDecision{};
+      crossbow_power_decision_.target_bearing_deg = 60.0 + 120.0 * best_sector;
+      crossbow_power_decision_.eligible_count = (int)sector_samples.size();
+      for (const auto &sample : sector_samples) {
+        const double bearing = std::fmod(sample.bearing_deg + 360.0, 360.0);
+        if (std::min(2, (int)(bearing / 120.0)) == best_sector)
+          crossbow_power_decision_.uav_ids.push_back(sample.uav_id);
+      }
+
+      const double solid_radius_m = std::min(150.0, max_range_m);
+      const double solid_radius_px = solid_radius_m / max_range_m * r;
+      const bool sector_detected =
+          crossbow_sector_counts_[(size_t)best_sector] > 0;
+      if (sector_detected) {
+        QPainterPath lit_sector;
+        lit_sector.moveTo(c);
+        for (int i = 0; i <= 64; ++i) {
+          const double bearing = best_sector * 120.0 + 120.0 * i / 64.0;
+          const double angle = (bearing - 90.0) * M_PI / 180.0;
+          lit_sector.lineTo(c.x() + std::cos(angle) * solid_radius_px,
+                            c.y() + std::sin(angle) * solid_radius_px);
+        }
+        lit_sector.closeSubpath();
+        p.setPen(QPen(QColor(255, 196, 64, 235), 2.0));
+        p.setBrush(QColor(255, 196, 64, 80));
+        p.drawPath(lit_sector);
+      }
+
+      // Three fixed divider rays. Inside 150 m the active sector is a solid
+      // area; from the 150 m circle to the outer boundary its radii continue
+      // as segmented (dashed) lines.
+      for (int boundary = 0; boundary < 3; ++boundary) {
+        const double bearing = boundary * 120.0;
+        const double angle = (bearing - 90.0) * M_PI / 180.0;
+        const QPointF inner(c.x() + std::cos(angle) * solid_radius_px,
+                            c.y() + std::sin(angle) * solid_radius_px);
+        const QPointF outer(c.x() + std::cos(angle) * r,
+                            c.y() + std::sin(angle) * r);
+        const bool active_edge = sector_detected &&
+            (boundary == best_sector || boundary == ((best_sector + 1) % 3));
+        // Every 120-degree divider is permanent. Keep the primary 0-150 m
+        // portion solid even when no UAV is present; detection only changes
+        // its highlight colour.
+        p.setPen(QPen(active_edge ? QColor(255, 196, 64, 240)
+                                 : QColor(191, 219, 254, 210),
+                      active_edge ? 2.2 : 1.5, Qt::SolidLine,
+                      Qt::RoundCap));
+        p.drawLine(QPointF(c), inner);
+        p.setPen(QPen(active_edge ? QColor(255, 196, 64, 240)
+                                 : QColor(148, 163, 184, 165),
+                      active_edge ? 2.2 : 1.2, Qt::DashLine,
+                      Qt::RoundCap));
+        p.drawLine(inner, outer);
+      }
+      const QStringList sector_labels = {
+          QStringLiteral("0–120°"), QStringLiteral("120–240°"),
+          QStringLiteral("240–360°")};
+      for (int sector = 0; sector < 3; ++sector) {
+        const double mid = 60.0 + sector * 120.0;
+        const double angle = (mid - 90.0) * M_PI / 180.0;
+        const double label_r = r * 0.82;
+        const QPointF label_pos(c.x() + std::cos(angle) * label_r,
+                                 c.y() + std::sin(angle) * label_r);
+        const QRectF label_box(label_pos.x() - 38.0, label_pos.y() - 10.0,
+                               76.0, 20.0);
+        p.setPen(sector == best_sector && sector_detected
+                     ? QColor(255, 224, 120)
+                     : QColor(191, 219, 254, 205));
+        p.drawText(label_box, Qt::AlignCenter, sector_labels[sector]);
+      }
+
+      auto selected_by_sector = [&](const QString &device_id) {
+        return std::find(crossbow_power_decision_.uav_ids.begin(),
+                         crossbow_power_decision_.uav_ids.end(), device_id) !=
+               crossbow_power_decision_.uav_ids.end();
+      };
+
+      // Draw one persistent 50-point trail per UAV. Older segments and point
+      // icons are dimmer, while the latest history approaches full opacity.
+      for (const auto &rendered : radar_targets) {
+        QPoint previous;
+        bool have_previous = false;
+        const auto &gps_track = rendered.target->geo_trajectory;
+        if (receiver_valid && !gps_track.empty()) {
+          for (size_t i = 0; i < gps_track.size(); ++i) {
+            const auto &history = gps_track[i];
+            if (history.timestamp_ms > render_epoch_ms) break;
+            if (!std::isfinite(history.lat) || !std::isfinite(history.lon))
+              continue;
+            const double history_distance = distance_m_approx(
+                receiver_lat, receiver_lon, history.lat, history.lon);
+            const double history_bearing = bearing_from_to_deg(
+                receiver_lat, receiver_lon, history.lat, history.lon);
+            if (!std::isfinite(history_distance) || history_distance <= 0.0 ||
+                history_distance > max_range_m)
+              continue;
+            const double history_r = history_distance / max_range_m * r;
+            const double history_angle =
+                (history_bearing - 90.0) * M_PI / 180.0;
+            const QPoint point(
+                c.x() + (int)std::llround(std::cos(history_angle) * history_r),
+                c.y() + (int)std::llround(std::sin(history_angle) * history_r));
+            const int alpha = 32 + (int)std::llround(
+                178.0 * (i + 1) / std::max<size_t>(1, gps_track.size()));
+            QColor trail_color = rendered.color;
+            trail_color.setAlpha(alpha);
+            if (have_previous) {
+              p.setPen(QPen(trail_color, 1.5));
+              p.setBrush(Qt::NoBrush);
+              p.drawLine(previous, point);
+            }
+            p.setPen(Qt::NoPen);
+            p.setBrush(trail_color);
+            p.drawEllipse(point, 2, 2);
+            previous = point;
+            have_previous = true;
+          }
+        } else {
+          // Non-GPS sources retain only their directly measured polar history;
+          // no speed/heading prediction is applied.
+          const auto &track = rendered.target->trajectory;
+          for (size_t i = 0; i < track.size(); ++i) {
+            const auto &history = track[i];
+            if (history.timestamp_ms > render_epoch_ms) break;
+            if (!std::isfinite(history.bearing_deg) ||
+                !std::isfinite(history.distance_m) ||
+                history.distance_m <= 0.0 || history.distance_m > max_range_m)
+              continue;
+            const double history_r = history.distance_m / max_range_m * r;
+            const double history_angle =
+                (history.bearing_deg - 90.0) * M_PI / 180.0;
+          const QPoint point(
+              c.x() + (int)std::llround(std::cos(history_angle) * history_r),
+              c.y() + (int)std::llround(std::sin(history_angle) * history_r));
+          const int alpha = 32 + (int)std::llround(
+                178.0 * (i + 1) / std::max<size_t>(1, track.size()));
+          QColor trail_color = rendered.color;
+          trail_color.setAlpha(alpha);
+          if (have_previous) {
+            p.setPen(QPen(trail_color, 1.5));
+            p.setBrush(Qt::NoBrush);
+            p.drawLine(previous, point);
+          }
+          p.setPen(Qt::NoPen);
+          p.setBrush(trail_color);
+          p.drawEllipse(point, 2, 2);
+          previous = point;
+          have_previous = true;
+          }
+        }
+        // Join the last genuine history sample to the same interpolated GPS
+        // position used by the marker. This keeps the radar trail continuous
+        // and prevents the trail endpoint from jumping ahead of the UAV dot.
+        if (have_previous && previous != rendered.position) {
+          QColor trail_color = rendered.color;
+          trail_color.setAlpha(220);
+          p.setPen(QPen(trail_color, 1.5, Qt::SolidLine,
+                        Qt::RoundCap, Qt::RoundJoin));
+          p.setBrush(Qt::NoBrush);
+          p.drawLine(previous, rendered.position);
+        }
+      }
+
+      for (const auto &rendered : radar_targets) {
+        const auto &t = *rendered.target;
+        const int x = rendered.position.x();
+        const int y = rendered.position.y();
+        if (selected_by_sector(t.device_id)) {
+          p.setPen(QPen(QColor(255, 220, 96, 245), 2));
+          p.setBrush(Qt::NoBrush);
+          p.drawEllipse(rendered.position, 7, 7);
+        }
         p.setPen(Qt::NoPen);
-        p.setBrush(point_color);
-        p.drawEllipse(QPoint(x, y), 4, 4);
+        p.setBrush(rendered.color);
+        p.drawEllipse(rendered.position, 4, 4);
 
         if (t.confirmed_dji || t.source == QStringLiteral("wifi-rid") ||
             t.source == QStringLiteral("wifi-nan-rid") ||
             t.source == QStringLiteral("bt-le-rid") ||
-            t.source == QStringLiteral("ble-rid")) {
+            t.source == QStringLiteral("ble-rid") ||
+            t.source == QStringLiteral("esp32-rid") ||
+            t.source == QStringLiteral("usrp-rid")) {
           p.setPen(QColor(196, 255, 223, 210));
           QFont old_target_font = p.font();
           QFont target_font = old_target_font;
           target_font.setPointSize(std::max(8, old_target_font.pointSize() - 1));
           p.setFont(target_font);
-          const QString tag = QStringLiteral("%1m %2ms")
-                                  .arg((int)std::llround(used_distance))
-                                  .arg((int)age_ms);
-          p.drawText(x + 6, y - 6, tag);
+          QString id_number;
+          for (int id_pos = t.device_id.size() - 1; id_pos >= 0; --id_pos) {
+            const QChar ch = t.device_id.at(id_pos);
+            if (!ch.isDigit()) break;
+            id_number.prepend(ch);
+          }
+          if (!id_number.isEmpty()) {
+            p.drawText(x + 6, y - 6, id_number);
+          }
           p.setFont(old_target_font);
         }
+      }
+
+      // True-scale central magnifier: the main radar remains proportional to
+      // Maximum, while this inset makes the 10 m circle readable for large
+      // scenes such as an 800 m range.
+      const double center_zoom_range_m = 25.0;
+      const int inset_size = std::max(96, std::min(132, radar_rect.height() / 3));
+      const QRect inset(radar_rect.x() + 12,
+                        radar_rect.bottom() - inset_size - 12,
+                        inset_size, inset_size);
+      const QPoint inset_c = inset.center();
+      const double inset_r = inset_size / 2.0 - 14.0;
+      p.setPen(QPen(QColor(125, 211, 252, 210), 1.2));
+      p.setBrush(QColor(4, 13, 25, 235));
+      p.drawRoundedRect(inset, 7, 7);
+      p.setBrush(Qt::NoBrush);
+      p.setPen(QPen(QColor(71, 85, 105, 220), 1.0));
+      p.drawEllipse(inset_c, (int)std::llround(inset_r),
+                    (int)std::llround(inset_r));
+      const int ten_m_px = (int)std::llround(inset_r * 10.0 / center_zoom_range_m);
+      p.setPen(QPen(QColor(150, 255, 170, 240), 2, Qt::DotLine));
+      p.drawEllipse(inset_c, ten_m_px, ten_m_px);
+      p.setPen(QColor(150, 255, 170, 240));
+      p.drawText(inset_c + QPoint(ten_m_px + 3, -2), QStringLiteral("10 m"));
+      p.setPen(QColor(125, 211, 252, 220));
+      p.drawText(QRect(inset.x() + 5, inset.y() + 2, inset.width() - 10, 18),
+                 Qt::AlignLeft | Qt::AlignVCenter,
+                 QStringLiteral("CENTER 0–25 m"));
+      for (const auto &rendered : radar_targets) {
+        if (rendered.distance_m < 0.0 ||
+            rendered.distance_m > center_zoom_range_m)
+          continue;
+        const double zoom_rr = rendered.distance_m / center_zoom_range_m * inset_r;
+        const double zoom_angle = (rendered.bearing_deg - 90.0) * M_PI / 180.0;
+        const QPoint zoom_point(
+            inset_c.x() + (int)std::llround(std::cos(zoom_angle) * zoom_rr),
+            inset_c.y() + (int)std::llround(std::sin(zoom_angle) * zoom_rr));
+        p.setPen(Qt::NoPen);
+        p.setBrush(rendered.color);
+        p.drawEllipse(zoom_point, 3, 3);
       }
     }
 
@@ -719,7 +1110,11 @@ void MapWidget::draw_map_panel(QPainter &p, const QRect &map_rect) {
     p.drawText(QRect(radar_rect.x() + 10, radar_rect.y() + 8,
                      radar_rect.width() - 20, 20),
                Qt::AlignLeft | Qt::AlignVCenter,
-           QStringLiteral("Radar"));
+               QStringLiteral("Radar · Optimized 60° sector  %1/%2 UAV  %3°")
+                   .arg(crossbow_power_decision_.uav_ids.size())
+                   .arg(crossbow_power_decision_.eligible_count)
+                   .arg((int)std::llround(
+                       crossbow_power_decision_.target_bearing_deg)));
     p.setFont(old_font);
     p.setRenderHint(QPainter::Antialiasing, false);
 

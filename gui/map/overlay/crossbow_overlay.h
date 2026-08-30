@@ -40,7 +40,9 @@ void crossbow_draw_oor_badge(QPainter &p, const QRect &panel,
 // Keeps 10m and 50m circles visible without direction/NFZ geometry.
 void crossbow_draw_range_rings(QPainter &p, const QRect &panel,
                                int osm_zoom, double center_lat_deg,
-                               const QPoint &center_screen);
+                               const QPoint &center_screen,
+                               double minimum_radius_m,
+                               double outer_radius_m);
 
 // Draw the "click to set center" hint badge when no center point has been selected.
 void crossbow_draw_hint(QPainter &p, const QRect &panel);

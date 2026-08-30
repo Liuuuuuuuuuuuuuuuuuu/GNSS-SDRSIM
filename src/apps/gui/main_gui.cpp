@@ -4,6 +4,8 @@
 #include "gui/core/state/control_state.h"
 #include "gui/nfz/dji_nfz.h"
 #include "gui/nfz/dji_detect.h"
+#include "gui/rid/usrp_rid_controller.h"
+#include "gui/rid/power_sector_optimizer.h"
 #include "gui/geo/geo_io.h"
 #include "gui/core/runtime/gui_screen_utils.h"
 #include "gui/map/render/map_fallback_land.h"
@@ -45,6 +47,7 @@
 #include <QCursor>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFileInfo>
 #include <QFont>
 #include <QFormLayout>
@@ -64,11 +67,14 @@
 #include <QListWidgetItem>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QUdpSocket>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPen>
 #include <QProcess>
 #include <QPushButton>
@@ -122,6 +128,46 @@ extern "C" {
 
 namespace {
 
+constexpr quint16 kControllerCenterUdpPort = 39002;
+constexpr quint16 kControllerControlUdpPort = 39003;
+
+void send_esp32_controller_command(const QByteArray &command) {
+  QUdpSocket socket;
+  socket.writeDatagram(command, QHostAddress::LocalHost,
+                       kControllerControlUdpPort);
+  socket.flush();
+  socket.waitForBytesWritten(50);
+}
+
+void launch_esp32_rid_controller(QWidget *parent) {
+  if (QProcess::execute(QStringLiteral("pgrep"),
+                        {QStringLiteral("-f"),
+                         QStringLiteral(
+                             "python3 (app.py|/home/user/esp32_rid_controller/app.py)$")}) == 0) {
+    send_esp32_controller_command(QByteArrayLiteral("SHOW"));
+    return;
+  }
+  const QString controller_dir =
+      QStringLiteral("/home/user/esp32_rid_controller");
+  const QString launcher = controller_dir + QStringLiteral("/run.sh");
+  bool started = false;
+  if (QFileInfo(launcher).isExecutable()) {
+    started = QProcess::startDetached(launcher, {}, controller_dir);
+  } else {
+    started = QProcess::startDetached(
+        QStringLiteral("python3"),
+        {controller_dir + QStringLiteral("/app.py")}, controller_dir);
+  }
+  if (!started) {
+    QMessageBox::warning(
+        parent, QStringLiteral("ESP32 RID Controller"),
+        QStringLiteral("Unable to start /home/user/esp32_rid_controller/app.py"));
+  }
+}
+
+void close_esp32_rid_controller() {
+  send_esp32_controller_command(QByteArrayLiteral("CLOSE"));
+}
 
 struct ControlElementAppearanceOverride {
   bool enabled = false;
@@ -362,6 +408,122 @@ public:
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(1024, 768);
 
+    controller_center_udp_ = new QUdpSocket(this);
+    if (controller_center_udp_->bind(QHostAddress::LocalHost,
+                                     kControllerCenterUdpPort,
+                                     QUdpSocket::ShareAddress |
+                                         QUdpSocket::ReuseAddressHint)) {
+      connect(controller_center_udp_, &QUdpSocket::readyRead, this, [this]() {
+        while (controller_center_udp_->hasPendingDatagrams()) {
+          QByteArray datagram;
+          datagram.resize(
+              static_cast<int>(controller_center_udp_->pendingDatagramSize()));
+          controller_center_udp_->readDatagram(datagram.data(), datagram.size());
+          if (datagram.trimmed().startsWith(QByteArrayLiteral("TX_STATE,"))) {
+            const QList<QByteArray> state_fields = datagram.trimmed().split(',');
+            if (state_fields.size() == 2 && dji_detect_mgr_) {
+              const bool transmitting = state_fields[1].trimmed() == QByteArrayLiteral("1");
+              controller_transmission_active_ = transmitting;
+              dji_detect_mgr_->set_enabled(transmitting);
+              if (live_map_refresh_timer_) {
+                if (transmitting && !live_map_refresh_timer_->isActive())
+                  live_map_refresh_timer_->start();
+                else if (!transmitting)
+                  live_map_refresh_timer_->stop();
+              }
+              update();
+            }
+            continue;
+          }
+          if (datagram.trimmed() == QByteArrayLiteral("CLEAR_TARGETS")) {
+            if (dji_detect_mgr_)
+              dji_detect_mgr_->clear_targets();
+            update();
+            continue;
+          }
+          if (datagram.trimmed() == QByteArrayLiteral("RESET_TRACKS")) {
+            if (dji_detect_mgr_)
+              dji_detect_mgr_->clear_target_trajectories();
+            update();
+            continue;
+          }
+          const QList<QByteArray> fields = datagram.trimmed().split(',');
+          if ((fields.size() < 3 || fields.size() > 6) ||
+              fields[0] != QByteArrayLiteral("CENTER"))
+            continue;
+          bool lat_ok = false;
+          bool lon_ok = false;
+          const double lat = fields[1].toDouble(&lat_ok);
+          const double lon = fields[2].toDouble(&lon_ok);
+          if (!lat_ok || !lon_ok || !std::isfinite(lat) ||
+              !std::isfinite(lon) || lat < -90.0 || lat > 90.0 ||
+              lon < -180.0 || lon > 180.0)
+            continue;
+          if (fields.size() >= 4) {
+            bool boundary_ok = false;
+            const double boundary_half_m = fields[3].toDouble(&boundary_ok);
+            if (boundary_ok && std::isfinite(boundary_half_m) &&
+                boundary_half_m >= 10.0 && boundary_half_m <= 10000.0) {
+              if (std::abs(controller_boundary_half_m_ - boundary_half_m) > 0.05)
+                crossbow_auto_overview_done_ = false;
+              controller_boundary_half_m_ = boundary_half_m;
+            }
+          }
+          if (fields.size() >= 5) {
+            bool count_ok = false;
+            const int uav_count = fields[4].toInt(&count_ok);
+            if (count_ok && uav_count >= 1 && uav_count <= 20) {
+              controller_uav_count_ = uav_count;
+            }
+          }
+          if (fields.size() >= 6) {
+            bool minimum_ok = false;
+            const double minimum_m = fields[5].toDouble(&minimum_ok);
+            if (minimum_ok && std::isfinite(minimum_m) && minimum_m >= 0.0 &&
+                minimum_m < controller_boundary_half_m_) {
+              if (std::abs(controller_minimum_distance_m_ - minimum_m) > 0.05)
+                crossbow_auto_overview_done_ = false;
+              controller_minimum_distance_m_ = minimum_m;
+            }
+          }
+
+          controller_center_valid_ =
+              !(std::abs(lat) < 1e-9 && std::abs(lon) < 1e-9);
+          if (!controller_center_valid_)
+            continue;
+          bool crossbow_center_locked = false;
+          bool crossbow_running = false;
+          {
+            std::lock_guard<std::mutex> lk(g_ctrl_mtx);
+            crossbow_running =
+                g_ctrl.running_ui && g_ctrl.interference_selection == 2;
+            crossbow_center_locked =
+                crossbow_running && has_selected_llh_;
+          }
+          if (crossbow_center_locked)
+            continue;
+          const bool center_changed =
+              !has_selected_llh_ ||
+              std::abs(selected_lat_deg_ - lat) > 1e-9 ||
+              std::abs(selected_lon_deg_ - lon) > 1e-9;
+          if (!center_changed)
+            continue;
+
+          if (crossbow_running)
+            osm_zoom_ = crossbow_zoom_for_100m_scale(lat);
+          set_selected_llh_direct(lat, lon, selected_h_m_, true, true);
+          notify_nfz_viewport_changed();
+          osm_bg_needs_redraw_ = true;
+          update(osm_panel_rect_);
+          fprintf(stderr, "[controller] CENTER applied to GUI: %.8f, %.8f\n",
+                  lat, lon);
+        }
+      });
+    } else {
+      fprintf(stderr, "[controller] unable to bind CENTER UDP port %u\n",
+              static_cast<unsigned>(kControllerCenterUdpPort));
+    }
+
     {
       const char *perf_env = std::getenv("BDS_GUI_MAP_PERF");
       if (perf_env && perf_env[0] != '\0') {
@@ -456,6 +618,20 @@ public:
     });
 
     tile_net_ = new QNetworkAccessManager(this);
+    tile_redraw_timer_ = new QTimer(this);
+    tile_redraw_timer_->setSingleShot(true);
+    tile_redraw_timer_->setInterval(33);
+    connect(tile_redraw_timer_, &QTimer::timeout, this, [this]() {
+      if (!osm_panel_rect_.isEmpty())
+        update(osm_panel_rect_);
+    });
+    live_map_refresh_timer_ = new QTimer(this);
+    live_map_refresh_timer_->setSingleShot(false);
+    live_map_refresh_timer_->setInterval(16);
+    connect(live_map_refresh_timer_, &QTimer::timeout, this, [this]() {
+      update(osm_panel_rect_);
+      update(right_bottom_region());
+    });
     connect(tile_net_, &QNetworkAccessManager::finished, this,
             [this](QNetworkReply *reply) { this->onTileReply(reply); });
 
@@ -481,6 +657,33 @@ public:
       if (inline_editor_ && inline_editor_->isVisible())
         this->commit_inline_edit(true);
     });
+    crossbow_distance_spin_ = new QDoubleSpinBox(this);
+    crossbow_distance_spin_->setRange(0.1, 1000.0);
+    crossbow_distance_spin_->setDecimals(1);
+    crossbow_distance_spin_->setValue(20.0);
+    crossbow_distance_spin_->setPrefix(QStringLiteral("DIST "));
+    crossbow_distance_spin_->setSuffix(QStringLiteral(" km"));
+    crossbow_distance_spin_->setAlignment(Qt::AlignCenter);
+    crossbow_distance_spin_->setStyleSheet(
+        "QDoubleSpinBox{background:#111827;color:#fde68a;border:1px solid #f59e0b;"
+        "border-radius:6px;padding:2px 5px;font-weight:600;}"
+        "QDoubleSpinBox::up-button,QDoubleSpinBox::down-button{width:14px;}");
+    crossbow_distance_spin_->hide();
+    connect(crossbow_distance_spin_,
+            QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            [this](double value) {
+            crossbow_projection_distance_km_.store(value);
+          });
+    crossbow_nfz_composite_check_ = new QCheckBox(
+        QString::fromUtf8("複合式應用（禁飛區）"), this);
+    crossbow_nfz_composite_check_->setStyleSheet(
+        "QCheckBox { color:#dbeafe; font-weight:600; spacing:6px; }"
+        "QCheckBox::indicator { width:18px; height:18px; }");
+    crossbow_nfz_composite_check_->hide();
+    connect(crossbow_nfz_composite_check_, &QCheckBox::toggled, this,
+            [this](bool checked) {
+              crossbow_nfz_composite_enabled_.store(checked);
+            });
     // --- 新增：初始化 DJI NFZ 管理器 ---
     dji_nfz_mgr_ = new DjiNfzManager(this, [this]() {
       this->osm_bg_needs_redraw_ = true;
@@ -501,6 +704,25 @@ public:
         g_ctrl.crossbow_dji_detected = st.detected;
         g_ctrl.crossbow_dji_confidence = st.confidence;
       }
+      // Coalesce high-rate multi-UAV packets into one display refresh. Data is
+      // still ingested immediately; only painting is capped at smooth 60 FPS.
+      if (controller_transmission_active_) {
+        if (live_map_refresh_timer_ && !live_map_refresh_timer_->isActive())
+          live_map_refresh_timer_->start();
+      } else {
+        update(osm_panel_rect_);
+        update(right_bottom_region());
+      }
+    });
+
+    // ESP32 RID TDMA Controller launcher. The external panel owns firmware
+    // upload and the CONFIG/INIT/START/STOP serial protocol.
+    usrp_rid_controller_ = new UsrpRidController(this);
+    auto *usrp_rid_shortcut =
+        new QShortcut(QKeySequence(QStringLiteral("Ctrl+U")), this);
+    usrp_rid_shortcut->setContext(Qt::ApplicationShortcut);
+    connect(usrp_rid_shortcut, &QShortcut::activated, this, [this]() {
+      launch_esp32_rid_controller(this);
     });
 
     // 新增：設定啟動後 0.5 秒自動抓取當下視角的禁航區
@@ -725,6 +947,32 @@ public:
     if (!lat_deg || !lon_deg || !h_m) {
       return false;
     }
+    if (is_crossbow_mode() && has_selected_llh_) {
+      const int sector = std::clamp(crossbow_active_sector_, 0, 2);
+      if (crossbow_nfz_composite_enabled_.load()) {
+        if (!dji_nfz_mgr_ ||
+            !nfz_find_nearest_l0_center_in_sector(
+                dji_nfz_mgr_->get_zones(), selected_lat_deg_,
+                selected_lon_deg_, sector, lat_deg, lon_deg)) {
+          return false;
+        }
+        *h_m = 0.0;
+        return true;
+      }
+      const double bearing_deg_out = 60.0 + 120.0 * sector;
+      const double distance_m =
+          std::max(100.0, crossbow_projection_distance_km_.load() * 1000.0);
+      const double bearing_rad = bearing_deg_out * M_PI / 180.0;
+      const double cos_lat = std::max(
+          0.15, std::cos(selected_lat_deg_ * M_PI / 180.0));
+      *lat_deg = selected_lat_deg_ +
+                 distance_m * std::cos(bearing_rad) / 111320.0;
+      *lon_deg = wrap_lon_deg(selected_lon_deg_ +
+                 distance_m * std::sin(bearing_rad) /
+                     (111320.0 * cos_lat));
+      *h_m = 0.0;
+      return true;
+    }
     if (!dji_nfz_mgr_) {
       return false;
     }
@@ -756,7 +1004,7 @@ public:
           Qt::QueuedConnection);
       return;
     }
-    set_selected_llh_direct(lat_deg, lon_deg, h_m, false);
+    set_selected_llh_direct(lat_deg, lon_deg, h_m, false, false);
     notify_nfz_viewport_changed();
     update(osm_panel_rect_);
   }
@@ -772,7 +1020,7 @@ public:
           Qt::QueuedConnection);
       return;
     }
-    set_selected_llh_direct(lat_deg, lon_deg, h_m, true);
+    set_selected_llh_direct(lat_deg, lon_deg, h_m, true, false);
     notify_nfz_viewport_changed();
     update(osm_panel_rect_);
   }
@@ -933,6 +1181,10 @@ private:
           req.setRawHeader("User-Agent", "gnss-sim-map-gui/1.0");
           QNetworkReply *reply = tile_net_->get(req);
           reply->setProperty("tile_key", key);
+          reply->setProperty("tile_zoom", osm_zoom_);
+          reply->setProperty("tile_x", tx_wrap);
+          reply->setProperty("tile_y", ty);
+          reply->setProperty("tile_fallback", false);
         }
       }
     };
@@ -955,9 +1207,9 @@ private:
     QString key = reply->property("tile_key").toString();
     // ======== 替換結束 =================================== ========
     bool tile_inserted = false;
+    bool tile_loaded = false;
 
     if (!key.isEmpty()) {
-      tile_pending_.erase(key);
       if (reply->error() == QNetworkReply::NoError) {
         QPixmap px;
         QByteArray bytes = reply->readAll();
@@ -968,15 +1220,42 @@ private:
           map_tile_store_cache_item(&tile_cache_, &tile_cache_order_, key,
                                     std::move(px));
           tile_inserted = true;
+          tile_loaded = true;
           osm_bg_needs_redraw_ = true;
         }
       }
+
+      // Satellite tiles occasionally fail or return an invalid image. Retry
+      // the same coordinate once using OpenStreetMap while retaining the
+      // pending key, so the panel never becomes a permanent blank surface.
+      if (!tile_loaded && !reply->property("tile_fallback").toBool()) {
+        const int zoom = reply->property("tile_zoom").toInt();
+        const int tx = reply->property("tile_x").toInt();
+        const int ty = reply->property("tile_y").toInt();
+        const QString fallback_url =
+            QString("https://tile.openstreetmap.org/%1/%2/%3.png")
+                .arg(zoom).arg(tx).arg(ty);
+        QNetworkRequest fallback_request{QUrl(fallback_url)};
+        fallback_request.setRawHeader("User-Agent", "gnss-sim-map-gui/1.0");
+        QNetworkReply *fallback_reply = tile_net_->get(fallback_request);
+        fallback_reply->setProperty("tile_key", key);
+        fallback_reply->setProperty("tile_zoom", zoom);
+        fallback_reply->setProperty("tile_x", tx);
+        fallback_reply->setProperty("tile_y", ty);
+        fallback_reply->setProperty("tile_fallback", true);
+        reply->deleteLater();
+        return;
+      }
+      tile_pending_.erase(key);
     }
 
     reply->deleteLater();
     request_visible_tiles();
-    if (tile_inserted && !osm_panel_rect_.isEmpty())
-      update(osm_panel_rect_);
+    // Several visible tiles often complete in the same event-loop burst.
+    // Recompose the cached background once per batch instead of once per tile.
+    if (tile_inserted && tile_redraw_timer_ &&
+        !tile_redraw_timer_->isActive())
+      tile_redraw_timer_->start();
   }
 
   void set_selected_llh_from_point(const QPoint &pos) {
@@ -991,6 +1270,11 @@ private:
     selected_lon_deg_ = osm_world_x_to_lon(world_x, osm_zoom_);
     selected_h_m_ = 0.0;
     has_selected_llh_ = true;
+    // The scale shown for the newly selected Crossbow center starts here.
+    // This prevents a stale startup base (for example zoom 7) from making a
+    // normal zoom-17 map appear as 1024.00X.
+    crossbow_selected_zoom_ = osm_zoom_;
+    osm_zoom_base_ = osm_zoom_;
 
     receiver_state_set(selected_lat_deg_, selected_lon_deg_);
 
@@ -1075,6 +1359,8 @@ private:
   QImage map_panel_static_bg_;
   QSize map_panel_static_bg_size_;
   QNetworkAccessManager *tile_net_ = nullptr;
+  QTimer *tile_redraw_timer_ = nullptr;
+  QTimer *live_map_refresh_timer_ = nullptr;
   QNetworkAccessManager *route_net_ = nullptr;
   std::unique_ptr<MapRouteService> route_service_;
   std::unordered_map<QString, QPixmap> tile_cache_;
@@ -1093,6 +1379,7 @@ private:
   QRect osm_panel_rect_;
   int osm_zoom_ = 7;
   int osm_zoom_base_ = 7;
+  int crossbow_selected_zoom_ = 7;
   int map_wheel_delta_accum_ = 0;
   double osm_center_px_x_ = osm_lon_to_world_x(120.95, 7);
   double osm_center_px_y_ = osm_lat_to_world_y(23.75, 7);
@@ -1107,7 +1394,7 @@ private:
   bool drag_moved_osm_ = false;
   std::chrono::steady_clock::time_point last_tile_request_tp_{};
   std::chrono::steady_clock::time_point last_nfz_fetch_tp_{};
-  int tile_request_throttle_ms_ = 45;
+  int tile_request_throttle_ms_ = 120;
   int nfz_fetch_throttle_ms_ = 90;
   std::string map_ready_signal_path_;
   bool map_ready_signal_emitted_ = false;
@@ -1139,11 +1426,13 @@ private:
 
   // 輔助函式：通知 DJI NFZ 模組地圖視角改變了
   bool is_jam_map_locked() const {
-    return false;
+    std::lock_guard<std::mutex> lk(g_ctrl_mtx);
+    return g_ctrl.running_ui && g_ctrl.interference_selection == 2;
   }
 
   bool is_map_center_locked() const {
-    return false;
+    std::lock_guard<std::mutex> lk(g_ctrl_mtx);
+    return g_ctrl.running_ui && g_ctrl.interference_selection == 2;
   }
 
   void notify_nfz_viewport_changed() {
@@ -1185,6 +1474,7 @@ private:
   ControlLayoutOverrides control_layout_overrides_{};
   ControlSliderPartOverrides control_slider_part_overrides_{};
   QRect dark_mode_btn_rect_;
+  QRect rid_controller_btn_rect_;
   QRect lang_btn_rect_;
   QRect control_gear_btn_rect_;
   int control_gear_tap_count_ = 0;
@@ -1218,7 +1508,8 @@ private:
   QRect search_return_btn_rect_;
   QRect osm_stop_btn_rect_;
   QRect osm_launch_btn_rect_;
-  QRect crossbow_stage_launch_btn_rect_;
+  QRect controller_gear_btn_rect_;
+  qint64 controller_keepalive_last_ms_ = 0;
   struct CrossbowStageRowHit {
     QRect btn_rect;
     QString action_key;
@@ -1297,24 +1588,28 @@ private:
 
   // 獨立輔助函數：瞬間跳轉並釘上目標座標點
   void set_selected_llh_direct(double lat_deg, double lon_deg, double h_m = 0.0,
-                               bool recenter_map = true) {
+                               bool recenter_map = true, bool notify_pick = true) {
     selected_lat_deg_ = lat_deg;
     selected_lon_deg_ = lon_deg;
     selected_h_m_ = h_m;
     has_selected_llh_ = true;
+    crossbow_selected_zoom_ = osm_zoom_;
+    osm_zoom_base_ = osm_zoom_;
     receiver_state_set(selected_lat_deg_, selected_lon_deg_);
 
     {
       std::lock_guard<std::mutex> lk(g_ctrl_mtx);
       g_ctrl.llh_ready = true;
     }
-    {
-      std::lock_guard<std::mutex> lk(g_llh_pick_mtx);
-      g_llh_pick_lat_deg = selected_lat_deg_;
-      g_llh_pick_lon_deg = selected_lon_deg_;
-      g_llh_pick_h_m = selected_h_m_;
+    if (notify_pick) {
+      {
+        std::lock_guard<std::mutex> lk(g_llh_pick_mtx);
+        g_llh_pick_lat_deg = selected_lat_deg_;
+        g_llh_pick_lon_deg = selected_lon_deg_;
+        g_llh_pick_h_m = selected_h_m_;
+      }
+      g_gui_llh_pick_req.fetch_add(1);
     }
-    g_gui_llh_pick_req.fetch_add(1);
 
     if (recenter_map) {
       osm_center_px_x_ = osm_lon_to_world_x(lon_deg, osm_zoom_);
@@ -1327,6 +1622,60 @@ private:
   // --- 新增：DJI 偵測管理器與 Crossbow 狀態機成員 ---
   // =========================================================
   DjiDetectManager *dji_detect_mgr_ = nullptr;
+  UsrpRidController *usrp_rid_controller_ = nullptr;
+  QDoubleSpinBox *crossbow_distance_spin_ = nullptr;
+  QCheckBox *crossbow_nfz_composite_check_ = nullptr;
+  std::atomic<double> crossbow_projection_distance_km_{20.0};
+  std::atomic<bool> crossbow_nfz_composite_enabled_{false};
+  QUdpSocket *controller_center_udp_ = nullptr;
+  double controller_boundary_half_m_ = 400.0;
+  double controller_minimum_distance_m_ = 100.0;
+  bool controller_center_valid_ = false;
+  int controller_uav_count_ = 0;
+  bool controller_transmission_active_ = false;
+  bool crossbow_osm_sector_visible_ = true;
+  QRect osm_sector_btn_rect_;
+
+  bool target_within_controller_count(const QString &device_id) const {
+    if (controller_uav_count_ <= 0)
+      return true;
+    int start = device_id.size();
+    while (start > 0 && device_id.at(start - 1).isDigit())
+      --start;
+    if (start == device_id.size())
+      return true;
+    bool ok = false;
+    const int number = device_id.mid(start).toInt(&ok);
+    return !ok || (number >= 1 && number <= controller_uav_count_);
+  }
+
+  bool target_inside_controller_boundary(double lat_deg, double lon_deg) const {
+    if (!has_selected_llh_ || !std::isfinite(lat_deg) ||
+        !std::isfinite(lon_deg)) {
+      return false;
+    }
+    const double north_m = (lat_deg - selected_lat_deg_) * 111320.0;
+    double lon_delta = lon_deg - selected_lon_deg_;
+    while (lon_delta > 180.0) lon_delta -= 360.0;
+    while (lon_delta < -180.0) lon_delta += 360.0;
+    const double cos_lat = std::max(
+        0.15, std::cos(selected_lat_deg_ * M_PI / 180.0));
+    const double east_m = lon_delta * 111320.0 * cos_lat;
+    return std::hypot(east_m, north_m) <= controller_boundary_half_m_;
+  }
+
+  int crossbow_zoom_for_100m_scale(double lat_deg) const {
+    // The scale bar targets about 120 px and chooses the largest 1/2/5 value
+    // not exceeding that span. Aim for a 140 m raw span so its label is
+    // reliably 100 m, then define that integer OSM zoom as Crossbow 1.00X.
+    constexpr double kTargetMetersPerPixel = 140.0 / 120.0;
+    const double cos_lat = std::max(
+        0.15, std::cos(lat_deg * M_PI / 180.0));
+    const double zoom_f = std::log2(
+        (40075016.68557849 * cos_lat) /
+        (256.0 * kTargetMetersPerPixel));
+    return std::clamp((int)std::llround(zoom_f), 0, 20);
+  }
 
   // Crossbow 自動干擾（spoofing/jamming）狀態機
   bool crossbow_auto_jam_latched_ = false;
@@ -1338,6 +1687,11 @@ private:
   bool crossbow_direction_locked_ = false;
   double crossbow_locked_bearing_deg_ = 0.0;
   double crossbow_beam_bearing_deg_ = 0.0;
+  PowerSectorOptimizer crossbow_power_optimizer_{120.0, 90.0, 3.0};
+  PowerSectorDecision crossbow_power_decision_;
+  int crossbow_active_sector_ = 0;
+  std::array<int, 3> crossbow_sector_counts_ = {0, 0, 0};
+  std::chrono::steady_clock::time_point crossbow_power_last_tp_;
   double crossbow_auto_jam_trigger_m_ = 100.0;
   bool crossbow_cached_nfz_valid_ = false;
   bool crossbow_has_mouse_ = false;
@@ -1376,21 +1730,6 @@ public:
   void set_dji_whitelist_csv_public(const QString &csv) {
     if (dji_detect_mgr_) {
       dji_detect_mgr_->set_whitelist_csv(csv);
-    }
-  }
-
-  void auto_zoom_for_location_public(double lat_deg, double lon_deg) {
-    /* Auto-zoom for 50m ring visibility (same logic as Crossbow entry) */
-    const double cos_lat_az = std::max(0.15, std::cos(lat_deg * M_PI / 180.0));
-    const double az_target_mpp = 50.0 / 120.0;  /* 50m ring occupies ~120px */
-    const double az_zoom_f = std::log2((40075016.0 * cos_lat_az) / (256.0 * az_target_mpp));
-    const int az_zoom = std::max(15, std::min(20, (int)std::llround(az_zoom_f)));
-    if (osm_zoom_ < az_zoom) {
-      osm_zoom_ = az_zoom;
-      osm_center_px_x_ = osm_lon_to_world_x(lon_deg, osm_zoom_);
-      osm_center_px_y_ = osm_lat_to_world_y(lat_deg, osm_zoom_);
-      normalize_osm_center();
-      request_visible_tiles();
     }
   }
 

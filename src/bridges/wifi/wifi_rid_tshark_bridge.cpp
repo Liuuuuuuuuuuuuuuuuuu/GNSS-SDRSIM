@@ -311,12 +311,26 @@ static bool scan_vendor_blob_for_odid(const std::vector<uint8_t> &blob,
 
     for (size_t off = 0; off + 26 <= blob.size(); ++off) {
         odid::OdidData cand;
-        if (odid::scan_odid_payload(blob.data() + off, blob.size() - off, cand) && cand.has_location) {
+        if (odid::scan_odid_payload(blob.data() + off, blob.size() - off, cand)) {
+            out = cand;
+            return true;
+        }
+        if (cand.has_basic_id) {
             out = cand;
             return true;
         }
     }
     return false;
+}
+
+static double estimate_distance_from_rssi(int rssi_dbm, bool has_rssi) {
+    if (!has_rssi) return 120.0;
+
+    // Free-space style coarse estimate. Keep bounded for GUI gating stability.
+    const double tx_dbm = 0.0;
+    const double dist = std::pow(10.0, (tx_dbm - (double)rssi_dbm - 40.0) / 20.0);
+    if (!std::isfinite(dist)) return 120.0;
+    return std::max(5.0, std::min(1200.0, dist));
 }
 
 static std::string emit_json(const std::string &mac,
@@ -358,6 +372,50 @@ static std::string emit_json(const std::string &mac,
                       mac.c_str(),
                       platform::escape_for_json(odid_data.remote_id).c_str(),
                       odid_data.drone_lat, odid_data.drone_lon,
+                      brg, dist);
+    }
+    return std::string(out);
+}
+
+static std::string emit_json_basic(const std::string &mac,
+                                   double obs_lat,
+                                   double obs_lon,
+                                   int rssi_dbm,
+                                   bool has_rssi,
+                                   const odid::OdidData &odid_data) {
+    const double dist = estimate_distance_from_rssi(rssi_dbm, has_rssi);
+    const double brg = 0.0;
+    const std::string rid = odid_data.remote_id.empty() ? mac : odid_data.remote_id;
+
+    char out[2048];
+    if (has_rssi) {
+        std::snprintf(out, sizeof(out),
+                      "{\"detected\":true,\"confidence\":0.86,\"source\":\"wifi-rid\","
+                      "\"vendor\":\"odid\",\"model\":\"wireshark\","
+                      "\"mac\":\"%s\",\"device_id\":\"%s\","
+                      "\"remote_id\":true,\"rid\":true,\"remote_id_id\":\"%s\","
+                      "\"drone_lat\":%.7f,\"drone_lon\":%.7f,"
+                      "\"bearing_deg\":%.1f,\"distance_m\":%.1f,"
+                      "\"rssi_dbm\":%d,\"has_rssi\":true,\"rid_basic_only\":true}",
+                      mac.c_str(),
+                      mac.c_str(),
+                      platform::escape_for_json(rid).c_str(),
+                      obs_lat, obs_lon,
+                      brg, dist,
+                      rssi_dbm);
+    } else {
+        std::snprintf(out, sizeof(out),
+                      "{\"detected\":true,\"confidence\":0.86,\"source\":\"wifi-rid\","
+                      "\"vendor\":\"odid\",\"model\":\"wireshark\","
+                      "\"mac\":\"%s\",\"device_id\":\"%s\","
+                      "\"remote_id\":true,\"rid\":true,\"remote_id_id\":\"%s\","
+                      "\"drone_lat\":%.7f,\"drone_lon\":%.7f,"
+                      "\"bearing_deg\":%.1f,\"distance_m\":%.1f,"
+                      "\"rid_basic_only\":true}",
+                      mac.c_str(),
+                      mac.c_str(),
+                      platform::escape_for_json(rid).c_str(),
+                      obs_lat, obs_lon,
                       brg, dist);
     }
     return std::string(out);
@@ -745,7 +803,7 @@ int main(int argc, char **argv) {
             start = comma + 1;
         }
 
-        if (!decoded || !odid_data.has_location) {
+        if (!decoded) {
             if (args.mixed_mode && !mac.empty()) {
                 long long parsed_subtype = -1;
                 if (!subtype_s.empty()) {
@@ -797,7 +855,9 @@ int main(int argc, char **argv) {
         entry.last_lat = odid_data.drone_lat;
         entry.last_lon = odid_data.drone_lon;
 
-        const std::string json = emit_json(mac, obs_lat, obs_lon, rssi_dbm, has_rssi, odid_data);
+        const std::string json = odid_data.has_location
+            ? emit_json(mac, obs_lat, obs_lon, rssi_dbm, has_rssi, odid_data)
+            : emit_json_basic(mac, obs_lat, obs_lon, rssi_dbm, has_rssi, odid_data);
         if (sendto(udp, json.data(), json.size(), MSG_NOSIGNAL,
                    reinterpret_cast<struct sockaddr *>(&dst), sizeof(dst)) < 0) {
             std::fprintf(stderr, "[wifi-rid-tshark-bridge] sendto failed: %s\n", std::strerror(errno));

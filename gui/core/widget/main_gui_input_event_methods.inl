@@ -5,10 +5,12 @@
 void MapWidget::mousePressEvent(QMouseEvent *event) {
   bool running_ui = false;
   bool detailed = false;
+  bool crossbow_mode = false;
   {
     std::lock_guard<std::mutex> lk(g_ctrl_mtx);
     running_ui = g_ctrl.running_ui;
     detailed = g_ctrl.show_detailed_ctrl;
+    crossbow_mode = (g_ctrl.interference_selection == 2);
   }
 
   if (event->button() == Qt::LeftButton) {
@@ -392,33 +394,35 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
       }
     }
 
-    if (!crossbow_stage_launch_btn_rect_.isNull() &&
-        crossbow_stage_launch_btn_rect_.contains(event->pos())) {
-      g_gui_launch_req.fetch_add(1);
-      update(right_bottom_region());
+
+    if (crossbow_mode && running_ui &&
+        controller_gear_btn_rect_.contains(event->pos())) {
+      launch_esp32_rid_controller(this);
       event->accept();
       return;
     }
 
-    int value_field = control_value_hit_test(
-        event->pos().x(), event->pos().y(), width(), height(), detailed);
-    if (value_field >= 0) {
-      begin_inline_edit(value_field);
-      event->accept();
-      return;
-    }
-
-    int slider_id = control_slider_hit_test(
-        event->pos().x(), event->pos().y(), width(), height(), detailed);
-    if (slider_id >= 0) {
-      active_control_slider_ = slider_id;
-      if (handle_control_slider_drag(active_control_slider_, event->pos().x(),
-                                     width(), height())) {
-        update(osm_panel_rect_);
-        update(right_bottom_region());
+    if (!crossbow_mode) {
+      int value_field = control_value_hit_test(
+          event->pos().x(), event->pos().y(), width(), height(), detailed);
+      if (value_field >= 0) {
+        begin_inline_edit(value_field);
+        event->accept();
+        return;
       }
-      event->accept();
-      return;
+
+      int slider_id = control_slider_hit_test(
+          event->pos().x(), event->pos().y(), width(), height(), detailed);
+      if (slider_id >= 0) {
+        active_control_slider_ = slider_id;
+        if (handle_control_slider_drag(active_control_slider_, event->pos().x(),
+                                       width(), height())) {
+          update(osm_panel_rect_);
+          update(right_bottom_region());
+        }
+        event->accept();
+        return;
+      }
     }
 
     MapOsmPressRects rects;
@@ -427,6 +431,8 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
     rects.osm_stop_btn_rect = osm_stop_btn_rect_;
     rects.osm_launch_btn_rect = osm_launch_btn_rect_;
     rects.dark_mode_btn_rect = dark_mode_btn_rect_;
+    rects.sector_btn_rect = osm_sector_btn_rect_;
+    rects.rid_controller_btn_rect = rid_controller_btn_rect_;
     rects.search_return_btn_rect = search_return_btn_rect_;
     rects.nfz_btn_rect = nfz_btn_rect_;
     rects.back_btn_rect = back_btn_rect_;
@@ -449,6 +455,15 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
       }
     };
     actions.stop_simulation = [this]() {
+      if (dji_detect_mgr_)
+        dji_detect_mgr_->clear_targets();
+      controller_transmission_active_ = false;
+      if (live_map_refresh_timer_)
+        live_map_refresh_timer_->stop();
+      crossbow_power_optimizer_.reset();
+      crossbow_power_decision_ = PowerSectorDecision{};
+      crossbow_active_sector_ = 0;
+      crossbow_sector_counts_ = {0, 0, 0};
       {
         std::lock_guard<std::mutex> lk(g_ctrl_mtx);
         g_ctrl.running_ui = false;
@@ -456,9 +471,16 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
       runtime_abort_request();
       g_gui_reset_waterfall_req.fetch_add(1);
       g_gui_stop_req.fetch_add(1);
-      osm_bg_needs_redraw_ = true;
+      // STOP changes only live UAV/trajectory overlays. Keep the already
+      // composed OSM background so the map cannot flash to an empty tile set.
+      update(osm_panel_rect_);
     };
     actions.launch_signal = [this]() {
+      if (is_crossbow_mode() && crossbow_power_decision_.uav_ids.empty()) {
+        map_gui_push_alert(1,
+            "Crossbow: no UAV detected in the three 120-degree sectors");
+        return;
+      }
       map_gui_reset_monitor_views();
       g_gui_launch_req.fetch_add(1);
       osm_bg_needs_redraw_ = true;
@@ -466,6 +488,12 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
     actions.toggle_dark_mode = [this]() {
       dark_map_mode_ = !dark_map_mode_;
       osm_bg_needs_redraw_ = true;
+    };
+    actions.toggle_sector = [this]() {
+      crossbow_osm_sector_visible_ = !crossbow_osm_sector_visible_;
+    };
+    actions.open_rid_controller = [this]() {
+      launch_esp32_rid_controller(this);
     };
     actions.restore_search = [this]() {
       osm_zoom_ = pre_search_zoom_;
@@ -533,8 +561,12 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
       return;
     }
 
-    if (handle_control_click(event->pos().x(), event->pos().y(), width(),
-                             height())) {
+    const bool control_handled = (crossbow_mode && running_ui)
+      ? handle_crossbow_mode_click(event->pos().x(), event->pos().y(),
+                     width(), height())
+      : handle_control_click(event->pos().x(), event->pos().y(), width(),
+                   height());
+    if (control_handled) {
       update(osm_panel_rect_);
       update(right_bottom_region());
     }
@@ -624,9 +656,9 @@ void MapWidget::mouseMoveEvent(QMouseEvent *event) {
       g_ctrl.hover_rb_panel = hover_rb;
 
       if (hover_changed) {
-        QRect bottom_right_rect(win_width / 2, win_height / 2,
-                                win_width - win_width / 2,
-                                win_height - win_height / 2);
+        const QRect bottom_right_rect(win_width / 2, win_height / 2,
+                                      win_width - win_width / 2,
+                                      win_height - win_height / 2);
         update(bottom_right_rect);
       }
     }
@@ -673,16 +705,7 @@ void MapWidget::mouseMoveEvent(QMouseEvent *event) {
               request_visible_tiles();
             }
           },
-          [this]() {
-            const auto now_tp = std::chrono::steady_clock::now();
-            if (last_nfz_fetch_tp_ == std::chrono::steady_clock::time_point{} ||
-                std::chrono::duration_cast<std::chrono::milliseconds>(
-                    now_tp - last_nfz_fetch_tp_)
-                        .count() >= nfz_fetch_throttle_ms_) {
-              last_nfz_fetch_tp_ = now_tp;
-              notify_nfz_viewport_changed();
-            }
-          },
+          []() {},  // Fetch NFZ once on release; never block active dragging.
           [this](const QRect &rect) { update(rect); })) {
     event->accept();
     return;

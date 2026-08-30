@@ -64,7 +64,11 @@ bool draw_parent_tile_fallback(QPainter &p, const MapOsmPanelInput &in,
   if (!in.tile_cache)
     return false;
 
-  for (int dz = 1; dz <= 3; ++dz) {
+  // Crossbow may jump directly from the overview zoom to a close-range zoom.
+  // Reuse a cached ancestor all the way across that transition instead of
+  // painting dark empty tiles while the high-resolution set downloads.
+  const int max_parent_levels = std::min(8, zoom);
+  for (int dz = 1; dz <= max_parent_levels; ++dz) {
     const int parent_zoom = zoom - dz;
     if (parent_zoom < 0)
       break;
@@ -157,9 +161,12 @@ void map_draw_osm_panel_background(QPainter &p, const MapOsmPanelInput &in) {
       if (draw_parent_tile_fallback(p, in, in.osm_zoom, tx_wrap, ty_wrap, sx, sy)) {
         continue;
       }
-      // Missing tile: fill without border so no grid lines show.
+      // Missing tile: use a neutral loading surface rather than the former
+      // near-black fill. Cached parent imagery replaces this in normal zoom
+      // transitions and a network fallback is requested by the widget.
       p.fillRect(QRect(sx, sy, 256, 256),
-                 in.dark_map_mode ? QColor(10, 23, 40) : QColor(14, 32, 54));
+                 in.dark_map_mode ? QColor(31, 48, 63)
+                                  : QColor(45, 65, 79));
     }
   }
 
@@ -174,6 +181,7 @@ void map_draw_osm_panel_overlay(QPainter &p, const MapOsmPanelInput &in,
     out->recenter_btn_rect = QRect();
     out->nfz_btn_rect = QRect();
     out->dark_mode_btn_rect = QRect();
+    out->sector_btn_rect = QRect();
     out->tutorial_toggle_rect = QRect();
     out->search_return_btn_rect = QRect();
     out->osm_stop_btn_rect = QRect();
@@ -456,10 +464,13 @@ void map_draw_osm_panel_overlay(QPainter &p, const MapOsmPanelInput &in,
   controls_in.nfz_layers_rendered = in.nfz_layers_rendered;
   controls_in.show_range_cap_legend = false;
   controls_in.dark_map_mode = in.dark_map_mode;
+  controls_in.show_sector_button = in.show_sector_button;
+  controls_in.sector_visible = in.sector_visible;
   controls_in.tutorial_enabled = in.tutorial_enabled;
   controls_in.tutorial_hovered = in.tutorial_hovered;
   controls_in.show_search_return = in.show_search_return;
   controls_in.search_box_rect = in.search_box_rect;
+  controls_in.show_launch_button = in.show_launch_button;
   controls_in.tx_active = in.tx_active;
   controls_in.elapsed_sec = elapsed_sec;
   controls_in.show_target_distance = show_target_distance;
@@ -473,9 +484,12 @@ void map_draw_osm_panel_overlay(QPainter &p, const MapOsmPanelInput &in,
     out->recenter_btn_rect = controls_out.recenter_btn_rect;
     out->nfz_btn_rect = controls_out.nfz_btn_rect;
     out->dark_mode_btn_rect = controls_out.dark_mode_btn_rect;
+    out->sector_btn_rect = controls_out.sector_btn_rect;
     out->tutorial_toggle_rect = controls_out.tutorial_toggle_rect;
+    out->rid_controller_btn_rect = controls_out.rid_controller_btn_rect;
     out->search_return_btn_rect = controls_out.search_return_btn_rect;
     out->osm_stop_btn_rect = controls_out.osm_stop_btn_rect;
+    out->osm_launch_btn_rect = controls_out.osm_launch_btn_rect;
     out->osm_runtime_rect = controls_out.osm_runtime_rect;
     out->osm_scale_bar_rect = scale_bar_rect;
     out->nfz_legend_row_rects = controls_out.nfz_legend_row_rects;
@@ -565,6 +579,16 @@ void map_draw_osm_panel_overlay(QPainter &p, const MapOsmPanelInput &in,
     p.setBrush(QColor(118, 126, 136, 88));
     p.drawPath(dim_path.subtracted(keep_clear));
     p.setRenderHint(QPainter::Antialiasing, false);
+  }
+}
+
+void map_draw_osm_panel_static(QPainter &p, const MapOsmPanelInput &in) {
+  map_draw_osm_panel_background(p, in);
+  if (in.nfz_enabled && in.nfz_zones && !in.nfz_zones->empty()) {
+    dji_nfz_draw(p, in.panel, *in.nfz_zones, in.osm_zoom,
+                 [&](double lat, double lon, QPoint *out_pt) {
+                   return draw_screen_point(in, lat, lon, out_pt);
+                 }, nullptr);
   }
 }
 

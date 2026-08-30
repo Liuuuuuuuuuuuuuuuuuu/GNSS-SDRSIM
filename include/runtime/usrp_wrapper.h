@@ -16,6 +16,14 @@ extern "C" {
  */
 int usrp_init(double freq, double rate, double gain, int use_external_clk, int sample_format);
 
+/* Open the shared UHD device without creating a TX streamer.  Crossbow uses
+ * this while it is only monitoring RX2; a later usrp_init() reuses the same
+ * handle when transmission is launched. */
+int usrp_ensure_rx_device(void);
+
+/* True only after the shared UHD device and TX streamer are fully ready. */
+int usrp_is_initialized(void);
+
 /* * 發送 I/Q 訊號到 USRP
  * iq_data: 交錯的 I/Q 陣列 (I0, Q0, I1, Q1...)
  * num_samples: 樣本數 (每組 I+Q 算一個樣本)
@@ -34,6 +42,10 @@ void usrp_close_fast(void);
  * seconds_from_now may be negative (start immediately) or positive.
  */
 void usrp_schedule_start_in(double seconds_from_now);
+
+/* Runtime transport diagnostics, reset by usrp_init(). */
+uint64_t usrp_tx_underflow_count(void);
+uint64_t usrp_tx_sequence_error_count(void);
 
 #ifdef __cplusplus
 }

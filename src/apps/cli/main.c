@@ -40,6 +40,8 @@
 #include "rid_rx.h"
 #include "wifi_rid_rx.h"
 #include "ble_rid_rx.h"
+#include "usrp_wifi_rid_rx.h"
+#include "esp32_rid_serial.h"
 
 typedef struct {
     bool start;
@@ -177,6 +179,7 @@ static void fast_exit_now(int code, const char *reason)
     gnss_rx_cancel_fast();
     wifi_rid_stop_fast();
     ble_rid_stop_fast();
+    esp32_rid_serial_close();
     iq_recorder_stop();
     usrp_close_fast();
 
@@ -1324,13 +1327,32 @@ int main(int argc, char *argv[])
     bool usrp_external_clk_in_use = true;
     bool usrp_byte_in_use = false;
     bool rid_detection_active = false;
-    bool crossbow_unlocked = false;
+    /* Crossbow is permanently available; GUI password authentication was removed. */
+    bool crossbow_unlocked = true;
     double next_bdt = 0.0;
     long long last_hourly_rinex_refresh_key = -1;
     double hold_llh[3] = {0};
-    const double crossbow_fixed_lat = 22.758423;
-    const double crossbow_fixed_lon = 120.337893;
-    const double crossbow_fixed_h = 0.0;
+    /* ESP32 RID test-scene center; all decoded UAV positions are plotted
+       relative to this observer while Crossbow is monitor-only. Defaults to
+       the Hsinchu test rig location but can be overridden via env vars so
+       deployments away from that rig are not stuck there. */
+    double crossbow_fixed_lat = 0.0;
+    double crossbow_fixed_lon = 0.0;
+    double crossbow_fixed_h = 0.0;
+    /* Crossbow has no default location: it behaves like spoof mode (pick a
+       point on the map) unless an env override pins it to a fixed rig. */
+    bool crossbow_fixed_override = false;
+    {
+        const char *env_lat = getenv("BDS_CROSSBOW_FIXED_LAT");
+        const char *env_lon = getenv("BDS_CROSSBOW_FIXED_LON");
+        const char *env_h = getenv("BDS_CROSSBOW_FIXED_H");
+        if (env_lat && env_lat[0] && env_lon && env_lon[0]) {
+            crossbow_fixed_lat = atof(env_lat);
+            crossbow_fixed_lon = atof(env_lon);
+            crossbow_fixed_h = (env_h && env_h[0]) ? atof(env_h) : 0.0;
+            crossbow_fixed_override = true;
+        }
+    }
     double spoof_llh[3] = {0.0, 0.0, 0.0};
     bool spoof_llh_set = false;
     int last_standby_mode_selection = -99;
@@ -1404,6 +1426,7 @@ int main(int argc, char *argv[])
     char line[1024];
     bool prompt_shown = false;
     time_t preview_refresh_sec = (time_t)-1;
+    time_t standby_rinex_refresh_sec = (time_t)-1;
     pthread_t input_tid;
     bool input_thread_started = false;
     const bool stdin_interactive = isatty(STDIN_FILENO) != 0;
@@ -1462,20 +1485,12 @@ int main(int argc, char *argv[])
         sim_config_t live_cfg = cfg;
         map_gui_get_control_config(&live_cfg, &g_target_cn0);
         const int live_selection = live_cfg.interference_selection;
-        const bool want_rid_detection = (crossbow_unlocked && live_selection == 2);
+        /* WiFi/BLE RID detection must only start after the user presses
+           START, not merely from selecting Crossbow in the mode switch. */
+        const bool want_rid_detection = (crossbow_unlocked && live_selection == 2 && running);
 
         if (!running && live_selection != last_standby_mode_selection) {
-            if (live_selection == 2) {
-                cfg.llh[0] = crossbow_fixed_lat;
-                cfg.llh[1] = crossbow_fixed_lon;
-                cfg.llh[2] = crossbow_fixed_h;
-                llh_set = true;
-                receiver_state_set(cfg.llh[0], cfg.llh[1]);
-                wifi_rid_set_observer_pos(cfg.llh[0], cfg.llh[1]);
-                map_gui_set_selected_llh_centered(cfg.llh[0], cfg.llh[1], cfg.llh[2]);
-                fprintf(stderr, "[crossbow] 固定位置: %.6f°, %.6f° (高科)\n",
-                        cfg.llh[0], cfg.llh[1]);
-            } else if (live_selection == 0 && spoof_llh_set) {
+            if (live_selection == 0 && spoof_llh_set) {
                 cfg.llh[0] = spoof_llh[0];
                 cfg.llh[1] = spoof_llh[1];
                 cfg.llh[2] = spoof_llh[2];
@@ -1594,7 +1609,7 @@ int main(int argc, char *argv[])
         }
 
         if (gui_picked_llh && !running) {
-            if (live_selection == 0) {
+            if (live_selection == 0 || live_selection == 2) {
                 cfg.llh[0] = picked_lat;
                 cfg.llh[1] = picked_lon;
                 cfg.llh[2] = picked_h;
@@ -1608,15 +1623,6 @@ int main(int argc, char *argv[])
                 map_gui_set_selected_llh_centered(cfg.llh[0], cfg.llh[1], cfg.llh[2]);
                 printf("[spoof] 地圖點選立即更新 LLH: %.6f,%.6f,%.2f\n",
                        cfg.llh[0], cfg.llh[1], cfg.llh[2]);
-            } else if (live_selection == 2) {
-                cfg.llh[0] = crossbow_fixed_lat;
-                cfg.llh[1] = crossbow_fixed_lon;
-                cfg.llh[2] = crossbow_fixed_h;
-                llh_set = true;
-                receiver_state_set(cfg.llh[0], cfg.llh[1]);
-                wifi_rid_set_observer_pos(cfg.llh[0], cfg.llh[1]);
-                map_gui_set_selected_llh_centered(cfg.llh[0], cfg.llh[1], cfg.llh[2]);
-                map_gui_push_alert(1, "__i18n__:alert.crossbow_fixed_location");
             } else if (live_selection == 1) {
                 map_gui_push_alert(1, "__i18n__:alert.jam_map_location_disabled");
             }
@@ -1687,27 +1693,49 @@ int main(int argc, char *argv[])
             preview_cfg.signal_gps = (preview_cfg.signal_mode == SIG_MODE_GPS);
             preview_cfg.fs = clamp_fs_to_mode_minimum(preview_cfg.fs, preview_cfg.signal_mode);
 
+            /* Scanning/parsing every RINEX file in BRDM/ is expensive (tens
+               of ms per file with hundreds of files); doing this on every
+               ~20ms idle-loop iteration pegs a CPU core and starves the GUI
+               thread, causing the whole window to appear frozen. Throttle
+               it to once per second, same cadence as the other preview
+               refresh work below. */
             {
-                find_latest_rinex_paths(cfg.rinex_file_bds, sizeof(cfg.rinex_file_bds),
-                                        cfg.rinex_file_gps, sizeof(cfg.rinex_file_gps));
-                clear_stale_rinex_paths(cfg.rinex_file_bds, cfg.rinex_file_gps);
+                time_t rinex_now_sec = time(NULL);
+                if (rinex_now_sec != standby_rinex_refresh_sec) {
+                    find_latest_rinex_paths(cfg.rinex_file_bds, sizeof(cfg.rinex_file_bds),
+                                            cfg.rinex_file_gps, sizeof(cfg.rinex_file_gps));
+                    clear_stale_rinex_paths(cfg.rinex_file_bds, cfg.rinex_file_gps);
+                    standby_rinex_refresh_sec = rinex_now_sec;
+                }
             }
             map_gui_set_rinex_names_if_fresh(cfg.rinex_file_bds, cfg.rinex_file_gps);
 
-            const bool spoof_selected = interference_is_spoof_like(preview_cfg.interference_selection);
             const bool jam_selected = (preview_cfg.interference_selection == 1);
-            const bool llh_required = spoof_selected;
+            /* Crossbow no longer requires a pre-picked map point before
+               START; only Spoof still needs one. */
+            const bool llh_required = (preview_cfg.interference_selection == 0);
 
-            if (preview_cfg.interference_selection == 0 && spoof_llh_set) {
+            if (preview_cfg.interference_selection == 2 && crossbow_fixed_override) {
+                cfg.llh[0] = crossbow_fixed_lat;
+                cfg.llh[1] = crossbow_fixed_lon;
+                cfg.llh[2] = crossbow_fixed_h;
+                llh_set = true;
+            } else if ((preview_cfg.interference_selection == 0 ||
+                        preview_cfg.interference_selection == 2) && spoof_llh_set) {
                 cfg.llh[0] = spoof_llh[0];
                 cfg.llh[1] = spoof_llh[1];
                 cfg.llh[2] = spoof_llh[2];
                 llh_set = true;
             } else if (preview_cfg.interference_selection == 2) {
-                cfg.llh[0] = crossbow_fixed_lat;
-                cfg.llh[1] = crossbow_fixed_lon;
-                cfg.llh[2] = crossbow_fixed_h;
-                llh_set = true;
+                /* No manual pick yet: keep tracking the midpoint of received
+                   drone positions as the observer default while idle. */
+                double centroid_lat = 0.0, centroid_lon = 0.0;
+                if (map_gui_get_dji_targets_centroid(&centroid_lat, &centroid_lon)) {
+                    cfg.llh[0] = centroid_lat;
+                    cfg.llh[1] = centroid_lon;
+                    cfg.llh[2] = 0.0;
+                    llh_set = true;
+                }
             } else if (preview_cfg.interference_selection == 1) {
                 llh_set = false;
                 receiver_state_clear();
@@ -1717,6 +1745,11 @@ int main(int argc, char *argv[])
             if (llh_set) {
                 receiver_state_set(cfg.llh[0], cfg.llh[1]);
                 wifi_rid_set_observer_pos(cfg.llh[0], cfg.llh[1]);
+                if (preview_cfg.interference_selection == 2) {
+                    /* Keep the ESP32 RID controller's simulated scene centered
+                       on the Crossbow observer picked on the map. */
+                    esp32_rid_serial_set_observer_pos(cfg.llh[0], cfg.llh[1]);
+                }
             } else {
                 receiver_state_clear();
             }
@@ -1753,6 +1786,7 @@ int main(int argc, char *argv[])
             if (cmd.stop) {
                 crossbow_wait_launch = false;
                 map_gui_set_tx_active(0);
+                usrp_wifi_rid_stop();
                 if (line[0] != '\0') {
                     puts("[run] 已取消待發射狀態");
                 }
@@ -1797,12 +1831,54 @@ int main(int argc, char *argv[])
                 if (receiver_state_get(&cfg.llh[0], &cfg.llh[1])) {
                     llh_set = true;
                 }
-                if (!llh_set) {
-                    fprintf(stderr, "[error] CROSSBOW 模式需要先取得設備定位\n");
-                    gui_report_alert(2, "__i18n__:alert.crossbow_need_resolved_location");
-                    map_gui_set_run_state(0);
-                    continue;
+
+                /*
+                 * Crossbow must receive RID before LAUNCH, but RX2 and the
+                 * later SPOOF TX must share one UHD handle. Open the B210 and
+                 * create its TX streamer now without scheduling or sending IQ;
+                 * the GUI controller can then attach shared RX2 to this handle.
+                 */
+                const double standby_tx_freq = mode_tx_center_hz(cfg.signal_mode);
+                const double standby_tx_rate = cfg.fs;
+                if (usrp_ready &&
+                    (fabs(usrp_rate_in_use - standby_tx_rate) > 1.0 ||
+                     fabs(usrp_gain_in_use - cfg.tx_gain) > 1e-6 ||
+                     fabs(usrp_freq_in_use - standby_tx_freq) > 1.0 ||
+                     usrp_external_clk_in_use != cfg.usrp_external_clk ||
+                     usrp_byte_in_use != cfg.byte_output)) {
+                    rid_rx_stop();
+                    usrp_close();
+                    usrp_ready = false;
+                    usrp_scheduled = false;
                 }
+                if (!usrp_ready) {
+                    rid_rx_stop();
+                    gnss_rx_cancel();
+                    if (usrp_init(standby_tx_freq, standby_tx_rate, cfg.tx_gain,
+                                  cfg.usrp_external_clk ? 1 : 0,
+                                  cfg.byte_output ? USRP_SAMPLE_FMT_BYTE
+                                                  : USRP_SAMPLE_FMT_SHORT) != 0) {
+                        fprintf(stderr,
+                                "[error] CROSSBOW shared B210 initialization failed\n");
+                        gui_report_alert(2, "CROSSBOW: shared B210 initialization failed");
+                        map_gui_set_run_state(0);
+                        continue;
+                    }
+                    usrp_ready = true;
+                    usrp_freq_in_use = standby_tx_freq;
+                    usrp_rate_in_use = standby_tx_rate;
+                    usrp_gain_in_use = cfg.tx_gain;
+                    usrp_external_clk_in_use = cfg.usrp_external_clk;
+                    usrp_byte_in_use = cfg.byte_output;
+                    usrp_scheduled = false;
+                    fprintf(stderr,
+                            "[crossbow] shared B210 ready: RX2 monitoring, TX idle\n");
+                }
+
+                     /* Keep the shared UHD RID lifecycle on the CLI thread. The
+                         Qt onTick thread must not race usrp_init() at START. */
+                     usrp_wifi_rid_start(0, "RX2", 30.0, 0.1024, 0.1,
+                                                cfg.llh[0], cfg.llh[1]);
 
                 map_gui_set_selected_llh_centered(cfg.llh[0], cfg.llh[1], cfg.llh[2]);
                 map_gui_set_run_state(1);
@@ -1816,19 +1892,30 @@ int main(int argc, char *argv[])
             }
 
             if (cfg.interference_selection == 2) {
-                if (receiver_state_get(&cfg.llh[0], &cfg.llh[1])) {
+                if (launch_requested) {
+                    double signal_lat = 0.0, signal_lon = 0.0, signal_h = 0.0;
+                    if (!map_gui_get_default_spoof_llh(
+                            &signal_lat, &signal_lon, &signal_h)) {
+                        map_gui_push_alert(2,
+                            "Crossbow: unable to calculate the selected sector target");
+                        usleep(20000);
+                        continue;
+                    }
+                    cfg.llh[0] = signal_lat;
+                    cfg.llh[1] = signal_lon;
+                    cfg.llh[2] = signal_h;
                     llh_set = true;
+                    printf("[crossbow] LAUNCH signal target: %.6f, %.6f, %.2f\n",
+                           cfg.llh[0], cfg.llh[1], cfg.llh[2]);
+                } else {
+                    if (receiver_state_get(&cfg.llh[0], &cfg.llh[1])) {
+                        llh_set = true;
+                    }
+                    map_gui_set_selected_llh_centered(
+                        cfg.llh[0], cfg.llh[1], cfg.llh[2]);
+                    printf("[crossbow] START 鎖定中心點: %.6f, %.6f, %.2f\n",
+                           cfg.llh[0], cfg.llh[1], cfg.llh[2]);
                 }
-                if (!llh_set) {
-                    fprintf(stderr, "[error] CROSSBOW 模式需要先取得設備定位\n");
-                    gui_report_alert(2, "__i18n__:alert.crossbow_need_resolved_location");
-                    map_gui_set_run_state(0);
-                    continue;
-                }
-
-                map_gui_set_selected_llh_centered(cfg.llh[0], cfg.llh[1], cfg.llh[2]);
-                printf("[crossbow] START 鎖定中心點: %.6f, %.6f, %.2f\n",
-                       cfg.llh[0], cfg.llh[1], cfg.llh[2]);
             }
 
             if (!cfg.interference_mode) {

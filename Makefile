@@ -33,7 +33,7 @@ GUI_SRC_DIRS := $(shell find gui -type d)
 INCLUDE_DIRS := $(shell find include -type d 2>/dev/null)
 GUI_CPP_SRCS := $(shell find gui -type f -name '*.cpp')
 COMMON_SRCS = src/apps/cli/main.c src/core/globals.c src/core/runtime_state.c src/core/bch.c src/nav/navbits.c src/core/channel.c src/nav/rinex.c src/nav/rinex_catalog.c src/nav/orbits.c src/geo/coord.c src/geo/path.c src/nav/iono.c src/runtime/gnss_rx.c \
-			 src/runtime/usrp_wrapper.cpp src/runtime/iq_recorder.cpp src/runtime/rid_rx.cpp src/runtime/rid_runtime_utils.c src/runtime/wifi_rid_rx.c src/runtime/ble_rid_rx.c src/apps/gui/main_gui.cpp cuda/cuda_runtime_info.c $(GUI_CPP_SRCS)
+			 src/runtime/usrp_wrapper.cpp src/runtime/iq_recorder.cpp src/runtime/rid_rx.cpp src/runtime/usrp_wifi_rid_rx.cpp src/runtime/rid_runtime_utils.c src/runtime/wifi_rid_rx.c src/runtime/ble_rid_rx.c src/runtime/esp32_rid_serial.c src/apps/gui/main_gui.cpp cuda/cuda_runtime_info.c $(GUI_CPP_SRCS)
 COMMON_OBJS = $(addprefix $(OBJ_DIR)/,$(COMMON_SRCS))
 COMMON_OBJS := $(COMMON_OBJS:.c=.o)
 COMMON_OBJS := $(COMMON_OBJS:.cpp=.o)
@@ -53,7 +53,7 @@ CUDA_LIB_DIR ?= $(firstword $(foreach d,$(CUDA_LIB_CANDIDATES),$(if $(wildcard $
 ifeq ($(strip $(CUDA_LIB_DIR)),)
 CUDA_LIB_DIR := /usr/lib/x86_64-linux-gnu
 endif
-LIBS = -L$(CUDA_LIB_DIR) -Wl,-rpath,$(CUDA_LIB_DIR) -Wl,--gc-sections -lm -luhd -lcudart -pthread $(QT_LIBS)
+LIBS = -L$(CUDA_LIB_DIR) -Wl,-rpath,$(CUDA_LIB_DIR) -Wl,--gc-sections -lm -luhd -lz -lcudart -pthread $(QT_LIBS)
 
 include cuda/cuda_targets.mk
 
@@ -69,6 +69,11 @@ FAT_BIN = $(BIN_DIR)/gnss-sim-fat
 WIFI_RID_BRIDGE = $(BIN_DIR)/wifi-rid-bridge
 WIFI_RID_TSHARK_BRIDGE = $(BIN_DIR)/wifi-rid-tshark-bridge
 BLE_RID_BRIDGE  = $(BIN_DIR)/ble-rid-bridge
+USRP_RID_SOURCE_DIR ?= ../rid_position_simulator/native_receiver
+USRP_RID_RECEIVER = $(BIN_DIR)/usrp-rid-receiver
+USRP_RID_CUDA_OBJ = $(OBJ_DIR)/usrp-rid/cuda_power.o
+# The in-process single-B210 runtime reuses the same CUDA detector object.
+COMMON_OBJS += $(USRP_RID_CUDA_OBJ)
 GNSS_SPLASH_BIN = $(BIN_DIR)/gnss-loading-splash
 LAUNCHER_TEMPLATE = scripts/launcher/gnss-sim-launcher.sh
 REBUILD_SCRIPT = scripts/build/rebuild-local.sh
@@ -79,7 +84,8 @@ GNSS_LAUNCHER = gnss-sim
 	cuda-smoke cuda-doctor cuda-heal package-deb package-appimage \
 	run-wifi-auto install-desktop-icon test-path-model test-rid-runtime \
 	test-global-state test-iq-recorder test-rf-mode-utils test-channel-time-sync \
-	test-sanitize source-check
+	test-sanitize source-check usrp-rid-receiver test-usrp-shared-rid \
+	test-usrp-full-duplex
 
 SUPPORTED_GPU_BIN_NAMES =
 ifneq ($(HAS_SM_61),)
@@ -275,6 +281,32 @@ test-channel-time-sync:
 		-o $(OBJ_DIR)/tests/channel_time_sync_test -lm
 	@$(OBJ_DIR)/tests/channel_time_sync_test
 
+test-usrp-shared-rid: $(OBJ_DIR)/src/runtime/usrp_wrapper.o \
+		$(OBJ_DIR)/src/runtime/usrp_wifi_rid_rx.o $(USRP_RID_CUDA_OBJ)
+	@mkdir -p $(OBJ_DIR)/tests
+	$(CXX) -I. $(addprefix -I,$(INCLUDE_DIRS)) -O2 -Wall -Wextra -std=c++17 \
+		scripts/tests/usrp_shared_rid_smoke.cpp \
+		$(OBJ_DIR)/src/runtime/usrp_wrapper.o \
+		$(OBJ_DIR)/src/runtime/usrp_wifi_rid_rx.o $(USRP_RID_CUDA_OBJ) \
+		-o $(OBJ_DIR)/tests/usrp_shared_rid_smoke \
+		-L$(CUDA_LIB_DIR) -Wl,-rpath,$(CUDA_LIB_DIR) -luhd -lz -lcudart -pthread
+	@$(OBJ_DIR)/tests/usrp_shared_rid_smoke
+
+$(OBJ_DIR)/tests/usrp_full_duplex_stress: scripts/tests/usrp_full_duplex_stress.cpp \
+		$(OBJ_DIR)/src/runtime/usrp_wrapper.o \
+		$(OBJ_DIR)/src/runtime/usrp_wifi_rid_rx.o $(USRP_RID_CUDA_OBJ)
+	@mkdir -p $(OBJ_DIR)/tests
+	$(CXX) -I. $(addprefix -I,$(INCLUDE_DIRS)) -O2 -Wall -Wextra -std=c++17 \
+		$< $(OBJ_DIR)/src/runtime/usrp_wrapper.o \
+		$(OBJ_DIR)/src/runtime/usrp_wifi_rid_rx.o $(USRP_RID_CUDA_OBJ) \
+		-o $@ -L$(CUDA_LIB_DIR) -Wl,-rpath,$(CUDA_LIB_DIR) \
+		-luhd -lz -lcudart -pthread
+
+test-usrp-full-duplex: $(OBJ_DIR)/tests/usrp_full_duplex_stress
+	@for rate in 2600000 5200000 20800000; do \
+		$(OBJ_DIR)/tests/usrp_full_duplex_stress $$rate 5 0 || exit $$?; \
+	done
+
 test-sanitize:
 	@mkdir -p $(OBJ_DIR)/tests
 	$(CXX) -I. $(addprefix -I,$(INCLUDE_DIRS)) $(addprefix -I,$(GUI_SRC_DIRS)) \
@@ -354,6 +386,19 @@ $(WIFI_RID_TSHARK_BRIDGE): src/bridges/wifi/wifi_rid_tshark_bridge.cpp | $(BIN_D
 
 $(BLE_RID_BRIDGE): src/bridges/ble/ble_rid_bridge.cpp | $(BIN_DIR)
 	$(CXX) -O2 -Wall -Wextra -std=c++17 -o $@ $< -lbluetooth
+
+# Optional dedicated-B210 802.11b OpenDroneID receiver. Kept out of `all` so
+# systems without the extracted rid_position_simulator source can still build.
+usrp-rid-receiver: $(USRP_RID_RECEIVER)
+
+$(USRP_RID_CUDA_OBJ): $(USRP_RID_SOURCE_DIR)/cuda_power.cu
+	@mkdir -p $(dir $@)
+	@if [ -z "$(GENCODE_FAT)" ]; then echo "[make] no usable CUDA architecture for USRP RID receiver"; exit 2; fi
+	$(NVCC) -O3 --use_fast_math -Xcompiler -fPIC $(GENCODE_FAT) -c $< -o $@
+
+$(USRP_RID_RECEIVER): $(USRP_RID_SOURCE_DIR)/rid_usrp_receiver.cpp $(USRP_RID_CUDA_OBJ) | $(BIN_DIR)
+	$(CXX) -O3 -march=native -Wall -Wextra -std=c++17 -o $@ $< $(USRP_RID_CUDA_OBJ) \
+		-L$(CUDA_LIB_DIR) -Wl,-rpath,$(CUDA_LIB_DIR) -luhd -lz -lcudart -pthread
 
 $(GNSS_SPLASH_BIN): src/apps/tools/gnss_loading_splash.cpp | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $< $(QT_LIBS)

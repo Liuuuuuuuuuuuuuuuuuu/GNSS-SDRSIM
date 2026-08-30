@@ -259,6 +259,42 @@ bool nfz_find_nearest_zone_center(const std::vector<DjiNfzZone> &zones,
   return found;
 }
 
+bool nfz_find_nearest_l0_center_in_sector(
+    const std::vector<DjiNfzZone> &zones, double ref_lat, double ref_lon,
+    int sector_index, double *target_lat, double *target_lon) {
+  const int wanted_sector = std::clamp(sector_index, 0, 2);
+  bool found = false;
+  double best_dist = std::numeric_limits<double>::max();
+  double best_lat = ref_lat;
+  double best_lon = ref_lon;
+
+  for (const auto &nfz : zones) {
+    if (nfz_zone_layer_index(nfz) != 0)
+      continue;
+    double zone_lat = 0.0;
+    double zone_lon = 0.0;
+    if (!nfz_zone_center(nfz, &zone_lat, &zone_lon))
+      continue;
+    double bearing = bearing_deg_approx(ref_lat, ref_lon, zone_lat, zone_lon);
+    bearing = std::fmod(bearing + 360.0, 360.0);
+    const int zone_sector = std::min(2, (int)(bearing / 120.0));
+    if (zone_sector != wanted_sector)
+      continue;
+    const double dist = distance_m_approx(ref_lat, ref_lon, zone_lat, zone_lon);
+    if (!found || dist < best_dist) {
+      found = true;
+      best_dist = dist;
+      best_lat = zone_lat;
+      best_lon = zone_lon;
+    }
+  }
+  if (found) {
+    if (target_lat) *target_lat = best_lat;
+    if (target_lon) *target_lon = best_lon;
+  }
+  return found;
+}
+
 bool nfz_find_reverse_zone_center_in_range(const std::vector<DjiNfzZone> &zones,
                                            double ref_lat, double ref_lon,
                                            double forward_bearing_deg,

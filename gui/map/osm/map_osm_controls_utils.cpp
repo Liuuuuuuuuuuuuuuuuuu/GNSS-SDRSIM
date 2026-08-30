@@ -39,6 +39,7 @@ void map_osm_draw_controls(QPainter &p, const MapOsmControlsInput &in,
   const QColor btn_tutorial("#7dd3fc");
   const QColor btn_back("#38bdf8");
   const QColor btn_return("#22c55e");
+  const QColor btn_sector("#fbbf24");
 
     const QByteArray lang_btn_label = gui_i18n_text(in.language, "osm.lang_btn").toUtf8();
     const QByteArray back_btn_label = gui_i18n_text(in.language, "osm.back").toUtf8();
@@ -92,8 +93,11 @@ void map_osm_draw_controls(QPainter &p, const MapOsmControlsInput &in,
     }
   }
 
-  out->recenter_btn_rect = QRect(col_left_x, row2_y, btn_w, btn_h);
-  if (in.running_ui) {
+  out->recenter_btn_rect = QRect();
+  // Crossbow is locked to its configured center, so LOCATE is both redundant
+  // and misleading there. Keep it only for the other running modes.
+  if (in.running_ui && !in.show_sector_button) {
+    out->recenter_btn_rect = QRect(col_left_x, row2_y, btn_w, btn_h);
     Rect rr = qrect_to_rect(out->recenter_btn_rect);
     if (in.receiver_valid) {
       control_draw_button_filled(p, rr, btn_return, btn_return, QColor(8, 12, 18),
@@ -125,7 +129,20 @@ void map_osm_draw_controls(QPainter &p, const MapOsmControlsInput &in,
     }
   }
 
+  out->sector_btn_rect = QRect();
+  if (in.show_sector_button) {
+    out->sector_btn_rect = QRect(col_right_x, row2_y, btn_w, btn_h);
+    Rect rr = qrect_to_rect(out->sector_btn_rect);
+    if (in.sector_visible) {
+      control_draw_button_filled(p, rr, btn_sector, btn_sector,
+                                 QColor(8, 12, 18), "SECTOR ON");
+    } else {
+      control_draw_button(p, rr, btn_border, btn_text, "SECTOR OFF");
+    }
+  }
+
   out->tutorial_toggle_rect = QRect();
+  out->rid_controller_btn_rect = QRect();
   if (!in.running_ui) {
     const int guide_w = 60;
     const int guide_h = btn_h * 2;
@@ -258,6 +275,11 @@ void map_osm_draw_controls(QPainter &p, const MapOsmControlsInput &in,
                       .arg(hh, 2, 10, QChar('0'))
                       .arg(mm, 2, 10, QChar('0'))
                       .arg(ss, 2, 10, QChar('0'));
+      } else if (in.show_launch_button) {
+        // Crossbow is armed and actively RX-monitoring while waiting for
+        // LAUNCH; this is not an error/stuck state, so don't call it
+        // "initializing".
+        run_txt = gui_i18n_text(in.language, "osm.crossbow_standby");
       } else {
         run_txt = init_time_label;
       }

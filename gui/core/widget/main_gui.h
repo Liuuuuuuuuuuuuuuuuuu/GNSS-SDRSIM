@@ -25,6 +25,7 @@ void map_gui_set_llh_ready(int ready);
 void map_gui_set_dji_detect_status(int detected, double confidence);
 void map_gui_set_dji_whitelist_csv(const char *csv);
 void* map_gui_get_dji_detect_manager(void);
+int map_gui_get_dji_targets_centroid(double *lat_deg, double *lon_deg);
 void map_gui_set_selected_llh(double lat_deg, double lon_deg, double h_m);
 void map_gui_set_selected_llh_centered(double lat_deg, double lon_deg,
 									   double h_m);void map_gui_set_location_auto_zoom(double lat_deg, double lon_deg, double h_m);int map_gui_get_preview_prn(void);

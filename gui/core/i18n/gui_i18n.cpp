@@ -63,8 +63,8 @@ QString gui_i18n_text(GuiLanguage language, const char *key) {
               : QString("Crossbow unlocked. Switch to CROSSBOW mode to start WiFi/BLE detection.");
   }
   if (std::strcmp(key, "alert.crossbow_fixed_location") == 0) {
-    return zh ? QString::fromUtf8("CROSSBOW 模式使用固定高科位置。")
-              : QString("Crossbow mode uses fixed Gaoke location.");
+    return zh ? QString::fromUtf8("CROSSBOW 使用 ESP32 測試場景中心位置。")
+              : QString("Crossbow uses the ESP32 test-scene center.");
   }
   if (std::strcmp(key, "alert.jam_map_location_disabled") == 0) {
     return zh ? QString::fromUtf8("JAM 模式不使用地圖定位。")
@@ -325,6 +325,9 @@ QString gui_i18n_text(GuiLanguage language, const char *key) {
   }
   if (std::strcmp(key, "osm.init_time") == 0) {
     return zh ? QString::fromUtf8("初始化中") : QString("INITIALIZING");
+  }
+  if (std::strcmp(key, "osm.crossbow_standby") == 0) {
+    return zh ? QString::fromUtf8("監聽待命中") : QString("STANDBY MONITORING");
   }
   if (std::strcmp(key, "osm.target_distance_fmt") == 0) {
     return zh ? QString::fromUtf8("距離目標 %1 公里")

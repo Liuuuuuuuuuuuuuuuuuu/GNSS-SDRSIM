@@ -1,4 +1,5 @@
 #include "usrp_wrapper.h"
+#include "usrp_wifi_rid_rx.h"
 #include <uhd/usrp/multi_usrp.hpp>
 #include <iostream>
 #include <vector>
@@ -8,6 +9,7 @@
 #include <condition_variable>
 #include <exception>
 #include <chrono>
+#include <atomic>
 
 static uhd::usrp::multi_usrp::sptr usrp_dev;
 /* Keep shared accessor for rid_rx.cpp in current tree. */
@@ -25,6 +27,23 @@ static bool first_send = true;
 static bool scheduled_has_time = false;
 static double scheduled_device_time = 0.0;
 static int g_sample_format = USRP_SAMPLE_FMT_SHORT;
+static std::atomic<bool> g_usrp_initialized{false};
+static std::atomic<uint64_t> g_tx_underflows{0};
+static std::atomic<uint64_t> g_tx_sequence_errors{0};
+
+static void poll_tx_async_events() {
+    if (!tx_stream) return;
+    uhd::async_metadata_t report;
+    while (tx_stream->recv_async_msg(report, 0.0)) {
+        if (report.event_code == uhd::async_metadata_t::EVENT_CODE_UNDERFLOW ||
+            report.event_code == uhd::async_metadata_t::EVENT_CODE_UNDERFLOW_IN_PACKET) {
+            g_tx_underflows.fetch_add(1, std::memory_order_relaxed);
+        } else if (report.event_code == uhd::async_metadata_t::EVENT_CODE_SEQ_ERROR ||
+                   report.event_code == uhd::async_metadata_t::EVENT_CODE_SEQ_ERROR_IN_BURST) {
+            g_tx_sequence_errors.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+}
 
 static void clear_tx_queue_locked() {
     std::queue<std::vector<int16_t>> empty;
@@ -147,6 +166,7 @@ void tx_worker() {
                     break;
                 }
                 num_tx_samps += sent;
+                poll_tx_async_events();
                 if (first_send) {
                     md.start_of_burst = false;
                     // clear time_spec after first burst has been queued
@@ -161,15 +181,41 @@ void tx_worker() {
 
 extern "C" {
 
+int usrp_ensure_rx_device(void) {
+    if (usrp_dev) return 0;
+    try {
+        uhd::device_addr_t device_args(
+            "num_send_frames=1024,send_frame_size=8192,"
+            "num_recv_frames=128");
+        usrp_dev = uhd::usrp::multi_usrp::make(device_args);
+        std::cout << "[USRP] Crossbow RX-only device opened (RX2 standby)" << std::endl;
+        return 0;
+    } catch (const std::exception &e) {
+        usrp_dev.reset();
+        std::cerr << "[USRP] Crossbow RX-only open failed: " << e.what() << std::endl;
+        return -1;
+    }
+}
+
 int usrp_init(double freq, double rate, double gain, int use_external_clk, int sample_format) {
+    g_usrp_initialized.store(false, std::memory_order_release);
+    /* An RX-only Crossbow stream may already own the shared handle.  Stop the
+       stream before changing the clock/rates, then retain the UHD device so
+       TX and the receiver continue to use one B210 handle. */
+    usrp_wifi_rid_stop();
     std::cout << "\n==========================================" << std::endl;
     std::cout << "[USRP] 啟動「真・即時同步 (Real-Time with Backpressure)」" << std::endl;
 
     std::string last_err;
+    g_tx_underflows.store(0, std::memory_order_relaxed);
+    g_tx_sequence_errors.store(0, std::memory_order_relaxed);
     for (int attempt = 1; attempt <= 2; ++attempt) {
         try {
-            uhd::device_addr_t device_args("num_send_frames=1024,send_frame_size=8192");
-            usrp_dev = uhd::usrp::multi_usrp::make(device_args);
+            uhd::device_addr_t device_args(
+                "num_send_frames=1024,send_frame_size=8192,"
+                "num_recv_frames=128");
+            if (!usrp_dev)
+                usrp_dev = uhd::usrp::multi_usrp::make(device_args);
             usrp_dev->set_clock_source(use_external_clk ? "external" : "internal");
             usrp_dev->set_tx_rate(rate);
             double actual_rate = usrp_dev->get_tx_rate();
@@ -208,6 +254,7 @@ int usrp_init(double freq, double rate, double gain, int use_external_clk, int s
             }
             tx_worker_thread = std::thread(tx_worker);
 
+            g_usrp_initialized.store(true, std::memory_order_release);
             std::cout << "[USRP] 節流機制已啟動，確保 CPU 運算與 USRP 發射完美同步...\n" << std::endl;
             return 0;
         } catch (const std::exception &e) {
@@ -228,6 +275,10 @@ int usrp_init(double freq, double rate, double gain, int use_external_clk, int s
     return -1;
 }
 
+int usrp_is_initialized(void) {
+    return g_usrp_initialized.load(std::memory_order_acquire) ? 1 : 0;
+}
+
 void usrp_schedule_start_in(double seconds_from_now) {
     if (!usrp_dev) return;
     try {
@@ -241,6 +292,14 @@ void usrp_schedule_start_in(double seconds_from_now) {
     } catch (const std::exception &e) {
         std::cerr << "[USRP] 排程失敗: " << e.what() << std::endl;
     }
+}
+
+uint64_t usrp_tx_underflow_count(void) {
+    return g_tx_underflows.load(std::memory_order_relaxed);
+}
+
+uint64_t usrp_tx_sequence_error_count(void) {
+    return g_tx_sequence_errors.load(std::memory_order_relaxed);
 }
 
 size_t usrp_send(const int16_t *iq_data, size_t num_samples) {
@@ -269,6 +328,9 @@ size_t usrp_send(const int16_t *iq_data, size_t num_samples) {
 
 void usrp_close_fast(void) {
     std::cout << "\n[USRP] 快速退出關閉中..." << std::endl;
+
+    g_usrp_initialized.store(false, std::memory_order_release);
+    usrp_wifi_rid_stop();
 
     {
         std::lock_guard<std::mutex> lock(mtx);
@@ -301,6 +363,9 @@ void usrp_close_fast(void) {
 
 void usrp_close(void) {
     std::cout << "\n[USRP] 停止運算，準備安全關閉..." << std::endl;
+
+    g_usrp_initialized.store(false, std::memory_order_release);
+    usrp_wifi_rid_stop();
 
     {
         std::lock_guard<std::mutex> lock(mtx);

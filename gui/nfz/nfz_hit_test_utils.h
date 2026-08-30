@@ -13,6 +13,11 @@ bool nfz_find_nearest_zone_center(const std::vector<DjiNfzZone> &zones,
                                   double ref_lat, double ref_lon,
                                   double *target_lat, double *target_lon);
 
+// Find the nearest L0 NFZ center inside one fixed 120-degree sector.
+bool nfz_find_nearest_l0_center_in_sector(
+    const std::vector<DjiNfzZone> &zones, double ref_lat, double ref_lon,
+    int sector_index, double *target_lat, double *target_lon);
+
 // Find NFZ center near the reverse bearing of the forward direction and inside
 // [min_dist_m, max_dist_m].
 // - angular gate: |delta(backward_bearing, center_bearing)| <= 3 deg

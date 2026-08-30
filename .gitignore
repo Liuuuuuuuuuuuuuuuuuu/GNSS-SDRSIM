@@ -44,6 +44,7 @@ Thumbs.db
 # Runtime artifacts
 runtime_logs/*
 !runtime_logs/.gitkeep
+logs/
 iq_recordings/*
 !iq_recordings/README.md
 perf.data

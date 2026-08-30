@@ -28,17 +28,33 @@ struct DjiDetectStatus {
     QString top_device_id;
 };
 
+struct DjiDetectTrackPoint {
+    qint64 timestamp_ms = 0;
+    double bearing_deg = 0.0;
+    double distance_m = 0.0;
+};
+
+struct DjiDetectGeoTrackPoint {
+    qint64 timestamp_ms = 0;
+    double lat = 0.0;
+    double lon = 0.0;
+};
+
 struct DjiDetectTargetSnapshot {
     QString device_id;
+    QString mac;
     QString source;
     QString vendor;
     QString model;
     QString oui;
     QString essid;
     QString security;
+    QString capture_backend;
+    bool capture_verified = false;
     int channel = 0;
     quint64 beacon_count = 0;
     quint64 data_count = 0;
+    quint64 frame_counter = 0;
     double confidence = 0.0;
     double rssi_dbm = 0.0;
     double bearing_deg = 0.0;
@@ -53,8 +69,12 @@ struct DjiDetectTargetSnapshot {
     bool whitelisted = false;
     // Estimated velocity / trajectory (requires ≥2 position samples)
     double heading_deg = 0.0;   // direction of movement (0=North, 90=East)
-    double speed_mps = 0.0;     // ground speed estimate
+    double speed_mps = 0.0;     // consecutive valid GPS fixes / elapsed time
+    bool has_speed = false;
     bool has_velocity = false;
+    double radial_velocity_mps = 0.0;
+    std::vector<DjiDetectTrackPoint> trajectory;
+    std::vector<DjiDetectGeoTrackPoint> geo_trajectory;
     qint64 last_seen_ms = 0;
     // Spoof-following flag: set by higher-level crossbow logic
     bool spoof_following = false;
@@ -149,6 +169,10 @@ public:
     // Snapshot for control-center UI rendering.
     std::vector<DjiDetectTargetSnapshot> targets_snapshot() const;
 
+    // Clear only movement histories while retaining the current live targets.
+    void clear_target_trajectories();
+    void clear_targets();
+
     // Latest RID packet diagnostic snapshot for on-screen field debugging.
     DjiRidDiagSnapshot last_rid_diag_snapshot() const;
 
@@ -173,9 +197,12 @@ private:
         QString oui;
         QString essid;
         QString security;
+        QString capture_backend;
+        bool capture_verified = false;
         int channel = 0;
         quint64 beacon_count = 0;
         quint64 data_count = 0;
+        quint64 frame_counter = 0;
         double confidence = 0.0;
         double rssi_dbm = 0.0;
         double bearing_deg = 0.0;
@@ -202,11 +229,14 @@ private:
             double lat = 0.0;
             double lon = 0.0;
         };
-        static constexpr int kPosHistMax = 8;
+        // About 20 seconds of track history at the RID 102.4 ms update rate.
+        static constexpr int kPosHistMax = 200;
         std::deque<PosHistEntry> pos_history;
         std::deque<GeoHistEntry> geo_history;
         double heading_deg = 0.0;
         double speed_mps = 0.0;
+        bool has_speed = false;
+        double radial_velocity_mps = 0.0;
         bool has_velocity = false;
     };
 

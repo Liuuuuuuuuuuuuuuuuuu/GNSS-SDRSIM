@@ -37,6 +37,8 @@ void MapWidget::set_selected_llh_from_point(const QPoint &pos) {
   selected_lon_deg_ = osm_world_x_to_lon(world_x, osm_zoom_);
   selected_h_m_ = 0.0;
   has_selected_llh_ = true;
+  crossbow_selected_zoom_ = osm_zoom_;
+  osm_zoom_base_ = crossbow_selected_zoom_;
   reset_crossbow_direction_state();
 
   sync_receiver_marker_to_selected_llh();
@@ -56,6 +58,20 @@ void MapWidget::set_selected_llh_from_point(const QPoint &pos) {
     g_llh_pick_h_m = selected_h_m_;
   }
   g_gui_llh_pick_req.fetch_add(1);
+
+  // Preload tiles around the future locked center without moving the current
+  // view yet. START can then recenter instantly without a black loading frame.
+  {
+    const double saved_x = osm_center_px_x_;
+    const double saved_y = osm_center_px_y_;
+    osm_center_px_x_ = osm_lon_to_world_x(selected_lon_deg_, osm_zoom_);
+    osm_center_px_y_ = osm_lat_to_world_y(selected_lat_deg_, osm_zoom_);
+    normalize_osm_center();
+    request_visible_tiles();
+    osm_center_px_x_ = saved_x;
+    osm_center_px_y_ = saved_y;
+    normalize_osm_center();
+  }
 
   // Force immediate UI + NFZ refresh so status coordinates never appear stale
   // after clicking a new map point.
@@ -125,6 +141,8 @@ void MapWidget::set_selected_llh_direct(double lat_deg, double lon_deg,
   selected_lon_deg_ = lon_deg;
   selected_h_m_ = h_m;
   has_selected_llh_ = true;
+  crossbow_selected_zoom_ = osm_zoom_;
+  osm_zoom_base_ = crossbow_selected_zoom_;
   reset_crossbow_direction_state();
   sync_receiver_marker_to_selected_llh();
 
@@ -148,5 +166,15 @@ void MapWidget::set_selected_llh_direct(double lat_deg, double lon_deg,
     osm_center_px_y_ = osm_lat_to_world_y(lat_deg, osm_zoom_);
     normalize_osm_center();
     request_visible_tiles();
+  } else {
+    const double saved_x = osm_center_px_x_;
+    const double saved_y = osm_center_px_y_;
+    osm_center_px_x_ = osm_lon_to_world_x(lon_deg, osm_zoom_);
+    osm_center_px_y_ = osm_lat_to_world_y(lat_deg, osm_zoom_);
+    normalize_osm_center();
+    request_visible_tiles();
+    osm_center_px_x_ = saved_x;
+    osm_center_px_y_ = saved_y;
+    normalize_osm_center();
   }
 }

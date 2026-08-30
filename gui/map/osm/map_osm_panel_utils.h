@@ -76,6 +76,8 @@ struct MapOsmPanelInput {
   bool jam_selected = false;
   bool can_undo = false;
   bool dark_map_mode = false;
+  bool show_sector_button = false;
+  bool sector_visible = true;
   bool tutorial_enabled = false;
   bool tutorial_hovered = false;
   bool tutorial_overlay_visible = false;
@@ -104,7 +106,9 @@ struct MapOsmPanelState {
   QRect recenter_btn_rect;
   QRect nfz_btn_rect;
   QRect dark_mode_btn_rect;
+  QRect sector_btn_rect;
   QRect tutorial_toggle_rect;
+  QRect rid_controller_btn_rect;
   QRect search_return_btn_rect;
   QRect osm_stop_btn_rect;
   QRect osm_launch_btn_rect;
@@ -117,6 +121,7 @@ struct MapOsmPanelState {
 
 void map_draw_osm_panel(QPainter &p, const MapOsmPanelInput &in,
                         MapOsmPanelState *out);
+void map_draw_osm_panel_static(QPainter &p, const MapOsmPanelInput &in);
 void map_draw_osm_panel_background(QPainter &p, const MapOsmPanelInput &in);
 void map_draw_osm_panel_overlay(QPainter &p, const MapOsmPanelInput &in,
                                 MapOsmPanelState *out);

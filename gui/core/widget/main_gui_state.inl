@@ -65,7 +65,7 @@ GuiControlState g_ctrl = {
   .crossbow_dji_detected = false,
   .crossbow_dji_confidence = 0.0,
   .crossbow_auto_jam_enabled = false,
-  .crossbow_unlocked = false,
+  .crossbow_unlocked = true,
   .show_detailed_ctrl = false,
   .hover_lb_panel = false,
   .hover_rb_panel = false,
@@ -121,7 +121,14 @@ struct WaterfallState {
 static bool handle_control_click(int x, int y, int win_width, int win_height) {
   return control_logic_handle_click(
       x, y, win_width, win_height, &g_ctrl, &g_ctrl_mtx, &g_gui_start_req,
-      &g_gui_stop_req, &g_gui_exit_req);
+  &g_gui_stop_req, &g_gui_exit_req);
+}
+
+static bool handle_crossbow_mode_click(int x, int y, int win_width,
+               int win_height) {
+  return control_logic_handle_click(
+  x, y, win_width, win_height, &g_ctrl, &g_ctrl_mtx, &g_gui_start_req,
+  &g_gui_stop_req, &g_gui_exit_req, true);
 }
 
 static bool control_value_text_for_field(int field_id, char *out,

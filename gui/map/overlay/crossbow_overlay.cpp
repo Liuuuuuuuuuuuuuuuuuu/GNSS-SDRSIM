@@ -27,7 +27,9 @@ static const QColor CBW_10M_OUTER_GLOW(146, 24, 42, 165);
 
 void crossbow_draw_range_rings(QPainter &p, const QRect &panel,
                                int osm_zoom, double center_lat_deg,
-                               const QPoint &center_screen)
+                               const QPoint &center_screen,
+                               double minimum_radius_m,
+                               double outer_radius_m)
 {
     const double cx = static_cast<double>(center_screen.x());
     const double cy = static_cast<double>(center_screen.y());
@@ -40,7 +42,23 @@ void crossbow_draw_range_rings(QPainter &p, const QRect &panel,
         (meters_per_pixel > 1e-12) ? 1.0 / meters_per_pixel : 1.0;
 
     const double r10 = std::max(CBW_MIN_VIS_PX, 10.0 * pixels_per_meter);
-    const double r50 = std::max(CBW_MIN_VIS_PX, 50.0 * pixels_per_meter);
+    const double safe_outer_m = std::max(10.0, outer_radius_m);
+    const double r_outer = std::max(CBW_MIN_VIS_PX,
+                                    safe_outer_m * pixels_per_meter);
+
+    struct RingSpec {
+        double meters;
+        QColor color;
+        Qt::PenStyle style;
+        double width;
+        const char *fallback_label;
+    };
+    const RingSpec rings[] = {
+        {10.0, QColor(150, 255, 170, 235), Qt::DotLine, 2.0, "10m"},
+        {100.0, QColor(120, 175, 255, 225), Qt::DashLine, 1.8, "100m"},
+        {150.0, QColor(64, 224, 208, 230), Qt::SolidLine, 2.0, "150m"},
+        {minimum_radius_m, QColor(245, 158, 11, 235), Qt::DashLine, 2.0, "MIN"},
+    };
 
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
@@ -48,25 +66,39 @@ void crossbow_draw_range_rings(QPainter &p, const QRect &panel,
 
     p.setPen(QPen(CBW_50M_OUTER_GLOW, 3.2));
     p.setBrush(QColor(CBW_50M_FILL.red(), CBW_50M_FILL.green(), CBW_50M_FILL.blue(), 36));
-    p.drawEllipse(QPointF(cx, cy), r50, r50);
+    p.drawEllipse(QPointF(cx, cy), r_outer, r_outer);
     p.setPen(QPen(CBW_50M_OUTER, 1.8));
     p.setBrush(Qt::NoBrush);
-    p.drawEllipse(QPointF(cx, cy), r50, r50);
+    p.drawEllipse(QPointF(cx, cy), r_outer, r_outer);
 
     p.setPen(QPen(CBW_10M_OUTER_GLOW, 3.6));
     p.setBrush(QColor(CBW_10M_FILL.red(), CBW_10M_FILL.green(), CBW_10M_FILL.blue(), 48));
     p.drawEllipse(QPointF(cx, cy), r10, r10);
-    p.setPen(QPen(CBW_10M_OUTER, 2.0));
-    p.setBrush(Qt::NoBrush);
-    p.drawEllipse(QPointF(cx, cy), r10, r10);
 
+    // Mirror the GUI radar's physical range rings on the geographic map.
+    for (const auto &ring : rings) {
+        if (ring.meters <= 0.0 || ring.meters > safe_outer_m)
+            continue;
+        // The red 10 m fill is already drawn above; redraw its radar-style
+        // dotted boundary so both views use the same visual language.
+        const double rr = std::max(CBW_MIN_VIS_PX,
+                                   ring.meters * pixels_per_meter);
+        p.setPen(QPen(ring.color, ring.width, ring.style));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(cx, cy), rr, rr);
+        p.setPen(ring.color);
+        const QString label = (ring.meters == minimum_radius_m)
+            ? QString("MIN %1m").arg(ring.meters, 0, 'f', 0)
+            : QString::fromLatin1(ring.fallback_label);
+        p.drawText(QPointF(cx + rr + 5.0, cy - 3.0), label);
+    }
     QFont lbl_font;
     lbl_font.setPixelSize(11);
     lbl_font.setBold(true);
     p.setFont(lbl_font);
     p.setPen(QColor(200, 240, 255, 215));
-    p.drawText(QPointF(cx + r10 + 6.0, cy - 3.0), "10m");
-    p.drawText(QPointF(cx + r50 + 6.0, cy - 3.0), "50m");
+    p.drawText(QPointF(cx + r_outer + 6.0, cy - 3.0),
+               QString("%1m").arg(safe_outer_m, 0, 'f', 0));
 
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(255, 80, 80, 230));

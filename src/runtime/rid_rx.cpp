@@ -37,6 +37,7 @@
  */
 
 #include "rid_rx.h"
+#include "usrp_wifi_rid_rx.h"
 #include "main_gui.h"
 #include "gui/nfz/dji_detect.h"
 
@@ -653,6 +654,7 @@ static void rx_worker(void) {
  * 公開 API
  * ───────────────────────────────────────────────────────────────── */
 extern "C" int rid_rx_start(double ant_spacing_m, double rx_gain) {
+    usrp_wifi_rid_stop();
     if (g_rx_active.load()) return 0;  /* 已在運行 */
 
     compute_sync_word();

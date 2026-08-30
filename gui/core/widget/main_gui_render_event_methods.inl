@@ -35,21 +35,26 @@ void MapWidget::paintEvent(QPaintEvent *event) {
     running_ui = g_ctrl.running_ui;
     interference_selection = g_ctrl.interference_selection;
   }
-  const bool tx_active = g_tx_active.load();
-  const bool crossbow_staging_panel =
-      running_ui && (interference_selection == 2) && !tx_active;
+  // Crossbow's Live Capture staging panel must only replace the normal
+  // control panel after START is pressed, matching spoof/jam behaviour.
+  const bool crossbow_staging_panel = (interference_selection == 2 && running_ui);
+  if (crossbow_distance_spin_ && !crossbow_staging_panel)
+    crossbow_distance_spin_->hide();
+  if (crossbow_nfz_composite_check_ && !crossbow_staging_panel)
+    crossbow_nfz_composite_check_->hide();
 
   bool tutorial_waveform_preview =
       tutorial_overlay_visible_ && !running_ui &&
       (tutorial_step_ >= 9 && tutorial_step_ <= 12);
 
+  // Crossbow uses the upper-right quadrant for the passive UAV radar and the
+  // lower-right quadrant for the read-only RID capture table.
   QRect bottom_right_rect(win_width / 2, win_height / 2,
                           win_width - win_width / 2,
                           win_height - win_height / 2);
 
   // Keep hit-test rect in sync with what is currently shown.
   if (!crossbow_staging_panel) {
-    crossbow_stage_launch_btn_rect_ = QRect();
     crossbow_whitelist_hit_rows_.clear();
     crossbow_whitelist_clear_btn_rect_ = QRect();
     crossbow_whitelist_unsync_btn_rect_ = QRect();
@@ -67,7 +72,7 @@ void MapWidget::paintEvent(QPaintEvent *event) {
     crossbow_stage_page_ = 0;
   }
 
-  if (!running_ui && !tutorial_waveform_preview) {
+  if (!running_ui && !tutorial_waveform_preview && !crossbow_staging_panel) {
     if (dirty_intersects(bottom_right_rect)) {
       draw_control_panel(p, win_width, win_height);
     }
@@ -103,6 +108,9 @@ void MapWidget::paintEvent(QPaintEvent *event) {
              Qt::AlignLeft | Qt::AlignVCenter,
              cbow_text("Wireshark Live Capture / RID Stage",
                  "Wireshark 即時擷取 / RID 偵測階段"));
+
+        // STOP and LAUNCH both live on the left-side OSM map panel (same as
+        // spoof/jam mode); this stage panel is read-only telemetry only.
         crossbow_whitelist_hit_rows_.clear();
         crossbow_whitelist_clear_btn_rect_ = QRect();
         crossbow_whitelist_unsync_btn_rect_ = QRect();
@@ -119,20 +127,26 @@ void MapWidget::paintEvent(QPaintEvent *event) {
 
         struct StageRow {
           QString device_id;
+          QString mac;
           QString source;
           QString model;
           QString vendor;
           QString essid;
           QString security;
+          QString capture_backend;
+          bool capture_verified = false;
           bool rid = false;
           bool has_geo = false;
           double drone_lat = 0.0;
           double drone_lon = 0.0;
+          double speed_mps = 0.0;
+          bool has_speed = false;
           bool has_bearing = false;
           double bearing_deg = 0.0;
           int channel = 0;
           quint64 beacon_count = 0;
           quint64 data_count = 0;
+          quint64 frame_counter = 0;
           double rssi_dbm = -999.0;
           bool has_rssi = false;
           bool whitelisted = false;
@@ -178,11 +192,16 @@ void MapWidget::paintEvent(QPaintEvent *event) {
           const auto snap = dji_detect_mgr_->targets_snapshot();
           stage_rows.reserve(snap.size());
           for (const auto &t : snap) {
+            if (!target_within_controller_count(t.device_id)) {
+              continue;
+            }
             if (t.whitelisted) {
               whitelist_count++;
             } else if (t.confirmed_dji || t.source == QStringLiteral("aoa-passive") ||
                        t.source == QStringLiteral("bt-le-rid") ||
                        t.source == QStringLiteral("ble-rid") ||
+                       t.source == QStringLiteral("esp32-rid") ||
+                       t.source == QStringLiteral("usrp-rid") ||
                        t.source == QStringLiteral("wifi-nan-rid") ||
                        t.source == QStringLiteral("wifi-rid")) {
               confirmed_count++;
@@ -190,23 +209,31 @@ void MapWidget::paintEvent(QPaintEvent *event) {
 
             StageRow row;
             row.device_id = t.device_id.isEmpty() ? QStringLiteral("(unknown-id)") : t.device_id;
+            row.mac = t.mac;
             row.source = t.source.isEmpty() ? QStringLiteral("unknown") : t.source;
             row.model = t.model.isEmpty() ? QStringLiteral("unknown") : t.model;
             row.vendor = t.vendor.isEmpty() ? QStringLiteral("unknown") : t.vendor;
             row.essid = t.essid;
             row.security = t.security;
+            row.capture_backend = t.capture_backend;
+            row.capture_verified = t.capture_verified;
             row.rid = (row.source == QStringLiteral("wifi-rid") ||
                        row.source == QStringLiteral("wifi-nan-rid") ||
                        row.source == QStringLiteral("bt-le-rid") ||
-                       row.source == QStringLiteral("ble-rid"));
+                       row.source == QStringLiteral("ble-rid") ||
+                       row.source == QStringLiteral("esp32-rid") ||
+                       row.source == QStringLiteral("usrp-rid"));
             row.has_geo = t.has_geo;
             row.drone_lat = t.drone_lat;
             row.drone_lon = t.drone_lon;
+            row.speed_mps = t.speed_mps;
+            row.has_speed = t.has_speed;
             row.has_bearing = t.has_bearing;
             row.bearing_deg = t.bearing_deg;
             row.channel = t.channel;
             row.beacon_count = t.beacon_count;
             row.data_count = t.data_count;
+            row.frame_counter = t.frame_counter;
             row.rssi_dbm = t.rssi_dbm;
             row.has_rssi = t.has_rssi;
             row.whitelisted = t.whitelisted;
@@ -214,6 +241,19 @@ void MapWidget::paintEvent(QPaintEvent *event) {
             row.special_rid = is_special_rid_id(row.device_id);
             row.has_distance = t.has_distance;
             row.distance_m = t.distance_m;
+            const bool distance_center_valid =
+                has_selected_llh_ && std::isfinite(selected_lat_deg_) &&
+                std::isfinite(selected_lon_deg_) &&
+                !(std::abs(selected_lat_deg_) < 1e-9 &&
+                  std::abs(selected_lon_deg_) < 1e-9);
+            if (row.has_geo && distance_center_valid) {
+              row.distance_m = distance_m_approx(
+                  selected_lat_deg_, selected_lon_deg_,
+                  row.drone_lat, row.drone_lon);
+              row.has_distance = std::isfinite(row.distance_m);
+            } else if (row.has_geo) {
+              row.has_distance = false;
+            }
             row.confidence = t.confidence;
             row.last_seen_ms = t.last_seen_ms;
 
@@ -227,6 +267,9 @@ void MapWidget::paintEvent(QPaintEvent *event) {
                 row.threat_score += 78.0;
               } else if (row.source == QStringLiteral("wifi-rid")) {
                 row.threat_score += 75.0;
+              } else if (row.source == QStringLiteral("esp32-rid") ||
+                         row.source == QStringLiteral("usrp-rid")) {
+                row.threat_score += 82.0;
               } else if (row.source == QStringLiteral("bt-le-rid") ||
                          row.source == QStringLiteral("ble-rid")) {
                 row.threat_score += 65.0;
@@ -333,36 +376,20 @@ void MapWidget::paintEvent(QPaintEvent *event) {
           }
         }
 
-        const int filter_bar_bottom_y = card.y() + 34;
-
-        /* --- Live Capture single tab --- */
-        const int wtab_y = filter_bar_bottom_y + 5;
-        const int wtab_h = 26;
-        {
-          crossbow_view_mode_ = 0;
-          crossbow_tab_whitelist_rect_ = QRect();
-          crossbow_tab_blacklist_rect_ = QRect();
-          crossbow_tab_bridge_rect_ = QRect();
-          const QRect tr(card.x() + 12, wtab_y, card.width() - 24, wtab_h);
-          p.setPen(QPen(QColor(56, 189, 248, 230), 1.2));
-          p.setBrush(QColor(30, 64, 175, 210));
-          p.drawRoundedRect(tr, 6, 6);
-          p.setPen(QColor(229, 231, 235));
-          p.setFont(old_font);
-          p.drawText(tr, Qt::AlignCenter,
-                     zh ? QString::fromUtf8("\xe5\x8d\xb3\xe6\x99\x82\xe6\x93\x8a\xe5\x8f\x96")
-                        : QStringLiteral("Live Capture"));
-          crossbow_tab_original_rect_ = tr;
-        }
-
-        /* LAUNCH button geometry — defined here so all tab branches can use it */
-        const int launch_btn_h = 38;
-        const int launch_btn_w = 150;
-        const int launch_btn_x = card.center().x() - launch_btn_w / 2;
-        const int launch_btn_y = card.bottom() - launch_btn_h - 14;
-        crossbow_stage_launch_btn_rect_ = QRect(launch_btn_x, launch_btn_y,
-                                                launch_btn_w, launch_btn_h);
-
+        // Read-only monitoring layout. Interactive staging controls are hidden;
+        // the upper-right quadrant is reserved for the UAV radar.
+        crossbow_view_mode_ = 0;
+        crossbow_tab_original_rect_ = QRect();
+        crossbow_tab_whitelist_rect_ = QRect();
+        crossbow_tab_blacklist_rect_ = QRect();
+        crossbow_tab_bridge_rect_ = QRect();
+        crossbow_bridge_mode_checkbox_rect_ = QRect();
+        crossbow_sort_btn_rect_ = QRect();
+        crossbow_page_prev_btn_rect_ = QRect();
+        crossbow_page_next_btn_rect_ = QRect();
+        crossbow_whitelist_hit_rows_.clear();
+        const int wtab_y = card.y() + 36;
+        const int wtab_h = 0;
         if (crossbow_view_mode_ == 0) { /* ====== Live Capture tab ====== */
         if (crossbow_stage_sort_mode_ == 0) {
           std::stable_sort(stage_rows.begin(), stage_rows.end(),
@@ -403,63 +430,28 @@ void MapWidget::paintEvent(QPaintEvent *event) {
 
         p.setFont(old_font);
         p.setPen(QColor("#cbd5e1"));
-        int ly = wtab_y + wtab_h + 8;
-        int display_packet_count = 0;
+        int ly = wtab_y + 2;
         int display_rid_count = 0;
         for (const auto &row : stage_rows) {
           if (row.rid && !row.has_geo) continue;
           if (row.source == QStringLiteral("aoa-passive")) continue;
           if (!bridge_mode_mixed && row.source == QStringLiteral("wifi-beacon")) continue;
-          display_packet_count++;
           if (row.rid) display_rid_count++;
         }
         const int summary_h = 24;
         const QRect summary_rect(card.x() + 14, ly, card.width() - 28, summary_h);
-        p.drawText(summary_rect, Qt::AlignLeft | Qt::AlignVCenter,
-                   zh ? QString::fromUtf8("封包: %1  已解析 RID: %2").arg(display_packet_count).arg(display_rid_count)
-                      : QString("Packets: %1  RID decoded: %2").arg(display_packet_count).arg(display_rid_count));
-
-        ly += summary_h + 8;
-
-        // ====== WiFi Mixed Mode Checkbox ======
-        const int cb_h = 28;
-        const int cb_w = std::max(180, card.width() - 28);
-        crossbow_bridge_mode_checkbox_rect_ = QRect(card.x() + 14, ly, cb_w, cb_h);
-        p.setPen(QPen(QColor(71, 85, 105, 210), 1.0));
-        p.setBrush(QColor(12, 23, 38, 190));
-        p.drawRoundedRect(crossbow_bridge_mode_checkbox_rect_, 7, 7);
-
-        const QRect box_rect(crossbow_bridge_mode_checkbox_rect_.x() + 10,
-                             crossbow_bridge_mode_checkbox_rect_.y() + 5,
-                             18,
-                             18);
-        p.setPen(QPen(bridge_mode_mixed ? QColor(56, 189, 248, 230)
-                                        : QColor(100, 116, 139, 210),
-                      1.2));
-        p.setBrush(bridge_mode_mixed ? QColor(30, 64, 175, 215)
-                                     : QColor(15, 23, 42, 210));
-        p.drawRoundedRect(box_rect, 4, 4);
-        if (bridge_mode_mixed) {
-          p.setPen(QPen(QColor("#e0f2fe"), 2.0));
-          p.drawLine(box_rect.x() + 4, box_rect.y() + 10,
-                     box_rect.x() + 8, box_rect.y() + 14);
-          p.drawLine(box_rect.x() + 8, box_rect.y() + 14,
-                     box_rect.x() + 14, box_rect.y() + 5);
-        }
-
-        p.setPen(QColor("#e2e8f0"));
-        p.drawText(QRect(box_rect.right() + 10,
-                         crossbow_bridge_mode_checkbox_rect_.y(),
-                         crossbow_bridge_mode_checkbox_rect_.width() - 38,
-                         cb_h),
+        p.drawText(summary_rect.adjusted(0, 0, -190, 0),
                    Qt::AlignLeft | Qt::AlignVCenter,
-                   bridge_mode_mixed
-                 ? cbow_text("Mixed scan (single-NIC compatibility)", "混合掃描（單卡相容）")
-                 : cbow_text("RID-only (single-NIC compatibility)", "僅 RID（單卡相容）"));
+                   zh ? QString::fromUtf8("即時偵測 UAV: %1  有效 RID ID: %2")
+                            .arg(display_rid_count).arg(display_rid_count)
+                      : QString("Live UAVs detected: %1  Valid RID IDs: %2")
+                            .arg(display_rid_count).arg(display_rid_count));
 
-        ly += cb_h + 8;
+        ly += summary_h + 4;
 
-        const QRect table_rect(card.x() + 12, ly, card.width() - 24, std::max(110, card.height() - 250));
+        const int launch_area_h = g_tx_active.load() ? 12 : 58;
+        const QRect table_rect(card.x() + 12, ly, card.width() - 24,
+                               std::max(110, card.bottom() - ly - launch_area_h));
         p.setPen(QPen(QColor(71, 85, 105, 210), 1.0));
         p.setBrush(QColor(12, 23, 38, 180));
         p.drawRoundedRect(table_rect, 8, 8);
@@ -486,30 +478,19 @@ void MapWidget::paintEvent(QPaintEvent *event) {
           display_rows.push_back(display);
         }
 
-        const QString sort_label =
-          (crossbow_stage_sort_mode_ == 0)
-            ? cbow_text("Sort: Signal", "排序: 訊號")
-            : ((crossbow_stage_sort_mode_ == 1)
-                 ? cbow_text("Sort: Threat", "排序: 威脅")
-                 : cbow_text("Sort: Latest", "排序: 最新"));
-        const int sort_btn_w = 132;
-        const int sort_btn_h = 24;
-
-        const int row_h = 24;
-        const int col_bssid = (int)std::lround(table_rect.width() * 0.15);
-        const int col_pwr = (int)std::lround(table_rect.width() * 0.08);
-        const int col_bcn = (int)std::lround(table_rect.width() * 0.10);
-        const int col_data = (int)std::lround(table_rect.width() * 0.10);
-        const int col_ch = (int)std::lround(table_rect.width() * 0.07);
-        const int col_sec = (int)std::lround(table_rect.width() * 0.12);
-        const int col_rid = 42;
-        const int col_essid = table_rect.width() - col_bssid - col_pwr - col_bcn - col_data - col_ch - col_sec - col_rid;
-        const int pager_btn_w = 58;
-        const int pager_btn_h = 24;
-        const int footer_h = pager_btn_h + 6;
+        const int row_h = 30;
+        const int col_id = (int)std::lround(table_rect.width() * 0.11);
+        const int col_ssid = (int)std::lround(table_rect.width() * 0.12);
+        const int col_mac = (int)std::lround(table_rect.width() * 0.17);
+        const int col_lat = (int)std::lround(table_rect.width() * 0.14);
+        const int col_lon = (int)std::lround(table_rect.width() * 0.14);
+        const int col_speed = (int)std::lround(table_rect.width() * 0.10);
+        const int col_counter = (int)std::lround(table_rect.width() * 0.10);
+        const int col_distance = table_rect.width() - col_id - col_ssid -
+            col_mac - col_lat - col_lon - col_speed - col_counter;
         const QRect head_rect(table_rect.x() + 8, table_rect.y() + 6, table_rect.width() - 16, row_h);
         const int body_top = head_rect.bottom() + 6;
-        const int body_bottom = table_rect.bottom() - footer_h - 6;
+        const int body_bottom = table_rect.bottom() - 6;
         const int body_h = std::max(row_h, body_bottom - body_top + 1);
         int row_y = body_top;
         const int rows_per_page = std::max(1, body_h / row_h);
@@ -517,27 +498,68 @@ void MapWidget::paintEvent(QPaintEvent *event) {
         head_font.setBold(true);
         p.setPen(QColor("#93c5fd"));
         p.setFont(head_font);
-        p.drawText(QRect(head_rect.x(), head_rect.y(), col_bssid - 6, row_h), Qt::AlignLeft | Qt::AlignVCenter, "BSSID");
-        p.drawText(QRect(head_rect.x() + col_bssid, head_rect.y(), col_pwr - 6, row_h), Qt::AlignLeft | Qt::AlignVCenter, "PWR");
-        p.drawText(QRect(head_rect.x() + col_bssid + col_pwr, head_rect.y(), col_bcn - 6, row_h), Qt::AlignLeft | Qt::AlignVCenter, "BCN");
-        p.drawText(QRect(head_rect.x() + col_bssid + col_pwr + col_bcn, head_rect.y(), col_data - 6, row_h), Qt::AlignLeft | Qt::AlignVCenter, "DATA");
-        p.drawText(QRect(head_rect.x() + col_bssid + col_pwr + col_bcn + col_data, head_rect.y(), col_ch - 6, row_h), Qt::AlignLeft | Qt::AlignVCenter, "CH");
-        p.drawText(QRect(head_rect.x() + col_bssid + col_pwr + col_bcn + col_data + col_ch, head_rect.y(), col_sec - 6, row_h), Qt::AlignLeft | Qt::AlignVCenter, "ENC");
-          p.drawText(QRect(head_rect.x() + col_bssid + col_pwr + col_bcn + col_data + col_ch + col_sec, head_rect.y(), col_rid - 6, row_h), Qt::AlignLeft | Qt::AlignVCenter, "RID");
-          p.drawText(QRect(head_rect.x() + col_bssid + col_pwr + col_bcn + col_data + col_ch + col_sec + col_rid, head_rect.y(), col_essid - 6, row_h), Qt::AlignLeft | Qt::AlignVCenter, "ESSID");
+        p.drawText(QRect(head_rect.x(), head_rect.y(), col_id - 6, row_h),
+                   Qt::AlignLeft | Qt::AlignVCenter, "UAV ID");
+        p.drawText(QRect(head_rect.x() + col_id, head_rect.y(), col_ssid - 6, row_h),
+                   Qt::AlignLeft | Qt::AlignVCenter, "SSID");
+        p.drawText(QRect(head_rect.x() + col_id + col_ssid, head_rect.y(), col_mac - 6, row_h),
+                   Qt::AlignLeft | Qt::AlignVCenter, "TX MAC");
+        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac, head_rect.y(), col_lat - 6, row_h),
+                   Qt::AlignLeft | Qt::AlignVCenter, "LATITUDE");
+        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac + col_lat,
+                         head_rect.y(), col_lon - 6, row_h),
+                   Qt::AlignLeft | Qt::AlignVCenter, "LONGITUDE");
+        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac + col_lat + col_lon,
+                         head_rect.y(), col_speed - 6, row_h),
+                   Qt::AlignLeft | Qt::AlignVCenter, "SPEED (m/s)");
+        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac + col_lat + col_lon + col_speed,
+                         head_rect.y(), col_counter - 6, row_h),
+                   Qt::AlignLeft | Qt::AlignVCenter, "RID CNT");
+        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac + col_lat + col_lon +
+                             col_speed + col_counter,
+                         head_rect.y(), col_distance - 6, row_h),
+                   Qt::AlignLeft | Qt::AlignVCenter, "DIST (m)");
 
         p.setFont(old_font);
-        crossbow_stage_total_pages_ =
-            std::max(1, ((int)display_rows.size() + rows_per_page - 1) / rows_per_page);
-        if (crossbow_stage_page_ < 0) {
-          crossbow_stage_page_ = 0;
-        }
-        if (crossbow_stage_page_ >= crossbow_stage_total_pages_) {
-          crossbow_stage_page_ = crossbow_stage_total_pages_ - 1;
-        }
+        crossbow_stage_total_pages_ = std::max(
+            1, ((int)display_rows.size() + rows_per_page - 1) / rows_per_page);
+        crossbow_stage_page_ = std::max(
+            0, std::min(crossbow_stage_page_, crossbow_stage_total_pages_ - 1));
         const int start_idx = crossbow_stage_page_ * rows_per_page;
-        const int end_idx = std::min((int)display_rows.size(), start_idx + rows_per_page);
+        const int end_idx =
+            std::min((int)display_rows.size(), start_idx + rows_per_page);
         const int visible_rows = std::max(0, end_idx - start_idx);
+
+        if (crossbow_stage_total_pages_ > 1) {
+          const int nav_w = 54;
+          const int page_w = 70;
+          const int gap = 4;
+          const int nav_y = summary_rect.y();
+          const int next_x = summary_rect.right() - nav_w + 1;
+          const int page_x = next_x - gap - page_w;
+          const int prev_x = page_x - gap - nav_w;
+          crossbow_page_prev_btn_rect_ =
+              QRect(prev_x, nav_y, nav_w, summary_rect.height());
+          crossbow_page_next_btn_rect_ =
+              QRect(next_x, nav_y, nav_w, summary_rect.height());
+          p.setPen(QPen(QColor("#475569"), 1.0));
+          p.setBrush(QColor(15, 30, 50, 210));
+          p.drawRoundedRect(crossbow_page_prev_btn_rect_, 5, 5);
+          p.drawRoundedRect(crossbow_page_next_btn_rect_, 5, 5);
+          p.setPen(QColor("#cbd5e1"));
+          p.drawText(crossbow_page_prev_btn_rect_, Qt::AlignCenter,
+                     QStringLiteral("< Prev"));
+          p.drawText(QRect(page_x, nav_y, page_w, summary_rect.height()),
+                     Qt::AlignCenter,
+                     QStringLiteral("%1 / %2")
+                         .arg(crossbow_stage_page_ + 1)
+                         .arg(crossbow_stage_total_pages_));
+          p.drawText(crossbow_page_next_btn_rect_, Qt::AlignCenter,
+                     QStringLiteral("Next >"));
+        } else {
+          crossbow_page_prev_btn_rect_ = QRect();
+          crossbow_page_next_btn_rect_ = QRect();
+        }
         for (int i = 0; i < visible_rows; ++i) {
           const DisplayRow &display = display_rows[(size_t)(start_idx + i)];
           const StageRow &row = display.row;
@@ -550,52 +572,59 @@ void MapWidget::paintEvent(QPaintEvent *event) {
           }
 
           p.setPen(row.special_rid ? QColor(253, 224, 71) : QColor("#e2e8f0"));
-          p.drawText(QRect(rr.x() + 2, rr.y(), col_bssid - 8, row_h), Qt::AlignLeft | Qt::AlignVCenter,
-                     p.fontMetrics().elidedText(row.device_id, Qt::ElideMiddle, col_bssid - 12));
+          p.drawText(QRect(rr.x() + 2, rr.y(), col_id - 8, row_h),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     p.fontMetrics().elidedText(row.device_id, Qt::ElideRight,
+                                                col_id - 12));
 
-          p.setPen(row.has_rssi ? QColor(110, 231, 183) : QColor("#94a3b8"));
-          const QString pwr_text = row.has_rssi ? QString::number((int)std::lround(row.rssi_dbm)) : QStringLiteral("n/a");
-          p.drawText(QRect(rr.x() + col_bssid, rr.y(), col_pwr - 8, row_h), Qt::AlignLeft | Qt::AlignVCenter, pwr_text);
-
-          p.setPen(QColor("#cbd5e1"));
-          p.drawText(QRect(rr.x() + col_bssid + col_pwr, rr.y(), col_bcn - 8, row_h), Qt::AlignLeft | Qt::AlignVCenter,
-                     row.beacon_count > 0 ? QString::number((qulonglong)row.beacon_count) : QStringLiteral("-"));
-          p.drawText(QRect(rr.x() + col_bssid + col_pwr + col_bcn, rr.y(), col_data - 8, row_h), Qt::AlignLeft | Qt::AlignVCenter,
-                     row.data_count > 0 ? QString::number((qulonglong)row.data_count) : QStringLiteral("-"));
-
+          QString ssid_text = row.essid.trimmed();
+          if (ssid_text.isEmpty()) ssid_text = QStringLiteral("-");
           p.setPen(QColor("#fde68a"));
-          p.drawText(QRect(rr.x() + col_bssid + col_pwr + col_bcn + col_data, rr.y(), col_ch - 8, row_h), Qt::AlignLeft | Qt::AlignVCenter,
-                     row.channel > 0 ? QString::number(row.channel) : QStringLiteral("-"));
+          p.drawText(QRect(rr.x() + col_id, rr.y(), col_ssid - 8, row_h),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     p.fontMetrics().elidedText(ssid_text, Qt::ElideRight,
+                                                col_ssid - 12));
+
+          QString mac_text = row.mac.trimmed();
+          if (mac_text.isEmpty()) mac_text = QStringLiteral("-");
+          p.setPen(QColor("#c4b5fd"));
+          p.drawText(QRect(rr.x() + col_id + col_ssid, rr.y(), col_mac - 8, row_h),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     p.fontMetrics().elidedText(mac_text, Qt::ElideRight,
+                                                col_mac - 12));
+
+          p.setPen(QColor(110, 231, 183));
+          const QString lat_text = row.has_geo
+              ? QString::number(row.drone_lat, 'f', 7) : QStringLiteral("-");
+          const QString lon_text = row.has_geo
+              ? QString::number(row.drone_lon, 'f', 7) : QStringLiteral("-");
+          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac, rr.y(), col_lat - 8, row_h),
+                     Qt::AlignLeft | Qt::AlignVCenter, lat_text);
+          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac + col_lat, rr.y(),
+                           col_lon - 8, row_h),
+                     Qt::AlignLeft | Qt::AlignVCenter, lon_text);
+
+          const QString speed_text = row.has_speed
+              ? QString::number(row.speed_mps, 'f', 2) : QStringLiteral("-");
+          p.setPen(QColor("#fbbf24"));
+          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac + col_lat + col_lon,
+                           rr.y(), col_speed - 8, row_h),
+                     Qt::AlignLeft | Qt::AlignVCenter, speed_text);
 
           p.setPen(QColor("#93c5fd"));
-          QString enc_text = row.security.isEmpty() ? row.source : row.security;
-          if (row.source == QStringLiteral("wifi-rid") &&
-              row.model.compare(QStringLiteral("wireshark"), Qt::CaseInsensitive) == 0) {
-            enc_text = QStringLiteral("wireshark");
-          }
-          p.drawText(QRect(rr.x() + col_bssid + col_pwr + col_bcn + col_data + col_ch, rr.y(), col_sec - 8, row_h), Qt::AlignLeft | Qt::AlignVCenter,
-                     p.fontMetrics().elidedText(enc_text, Qt::ElideRight, col_sec - 12));
+          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac + col_lat + col_lon + col_speed,
+                           rr.y(), col_counter - 8, row_h),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     QString::number(row.frame_counter));
 
-              p.setPen(row.special_rid ? QColor(253, 224, 71)
-                                       : (row.rid ? QColor(110, 231, 183) : QColor("#94a3b8")));
-              p.drawText(QRect(rr.x() + col_bssid + col_pwr + col_bcn + col_data + col_ch + col_sec,
-                   rr.y(), col_rid - 8, row_h),
-                 Qt::AlignLeft | Qt::AlignVCenter,
-                 row.rid ? (row.special_rid ? QStringLiteral("Y*") : QStringLiteral("Y"))
-                         : QStringLiteral("-"));
-
-          p.setPen(QColor("#f8fafc"));
-              QString essid_text = row.essid.isEmpty() ? row.vendor : row.essid;
-              if (row.rid) {
-                if (row.has_geo) {
-                  essid_text = QString("lat %1 lon %2")
-                                   .arg(row.drone_lat, 0, 'f', 6)
-                                   .arg(row.drone_lon, 0, 'f', 6);
-                }
-              }
-              p.drawText(QRect(rr.x() + col_bssid + col_pwr + col_bcn + col_data + col_ch + col_sec + col_rid,
-                           rr.y(), col_essid - 8, row_h), Qt::AlignLeft | Qt::AlignVCenter,
-                     p.fontMetrics().elidedText(essid_text, Qt::ElideRight, col_essid - 12));
+          p.setPen(QColor("#67e8f9"));
+          const QString distance_text = row.has_distance
+              ? QString::number(row.distance_m, 'f', 1)
+              : QStringLiteral("-");
+          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac + col_lat + col_lon +
+                               col_speed + col_counter,
+                           rr.y(), col_distance - 8, row_h),
+                     Qt::AlignLeft | Qt::AlignVCenter, distance_text);
 
           row_y += row_h;
         }
@@ -606,50 +635,66 @@ void MapWidget::paintEvent(QPaintEvent *event) {
                      cbow_text("No packets available", "目前沒有可顯示封包"));
         }
 
-        const int pager_y = table_rect.bottom() - pager_btn_h - 6;
-        const int page_text_w = 140;
-        const int side_gap = 10;
-        QRect page_left_rect(table_rect.x() + 8, pager_y, sort_btn_w, sort_btn_h);
-        crossbow_sort_btn_rect_ = page_left_rect;
-        const QRect page_text_rect(table_rect.right() - page_text_w - 8,
-                                   pager_y,
-                                   page_text_w,
-                                   pager_btn_h);
-        const int center_group_w = pager_btn_w * 2 + 8;
-        int center_group_x = table_rect.center().x() - (center_group_w / 2);
-        const int min_center_group_x = page_left_rect.right() + side_gap;
-        const int max_center_group_x = page_text_rect.x() - side_gap - center_group_w;
-        if (center_group_x < min_center_group_x) {
-          center_group_x = min_center_group_x;
+        if (!g_tx_active.load()) {
+          const int launch_w = 150;
+          const int launch_h = 38;
+          osm_launch_btn_rect_ =
+              QRect(card.center().x() - launch_w / 2,
+                    card.bottom() - launch_h - 10, launch_w, launch_h);
+          controller_gear_btn_rect_ = QRect(
+              card.right() - launch_h - 12, osm_launch_btn_rect_.y(),
+              launch_h, launch_h);
+          if (crossbow_distance_spin_) {
+            const int editor_w = 132;
+            const int editor_x = osm_launch_btn_rect_.left() - editor_w - 10;
+            const QRect editor_rect(editor_x, osm_launch_btn_rect_.y(),
+                                    editor_w, launch_h);
+            if (crossbow_distance_spin_->geometry() != editor_rect)
+              crossbow_distance_spin_->setGeometry(editor_rect);
+            if (!crossbow_distance_spin_->isVisible()) {
+              crossbow_distance_spin_->show();
+              crossbow_distance_spin_->raise();
+            }
+          }
+          if (crossbow_nfz_composite_check_) {
+            const int check_right = crossbow_distance_spin_
+                ? crossbow_distance_spin_->geometry().left() - 10
+                : osm_launch_btn_rect_.left() - 10;
+            const QRect check_rect(card.x() + 14, osm_launch_btn_rect_.y(),
+                                   std::max(150, check_right - card.x() - 14),
+                                   launch_h);
+            if (crossbow_nfz_composite_check_->geometry() != check_rect)
+              crossbow_nfz_composite_check_->setGeometry(check_rect);
+            crossbow_nfz_composite_check_->show();
+            crossbow_nfz_composite_check_->raise();
+          }
+          p.setPen(QPen(QColor("#64748b"), 1.2));
+          p.setBrush(QColor(30, 41, 59, 235));
+          p.drawRoundedRect(controller_gear_btn_rect_, 7, 7);
+          p.setPen(QColor("#e2e8f0"));
+          QFont gear_font = old_font;
+          gear_font.setPixelSize(23);
+          p.setFont(gear_font);
+          p.drawText(controller_gear_btn_rect_, Qt::AlignCenter,
+                     QString::fromUtf8("⚙"));
+          p.setPen(QPen(QColor("#16a34a"), 1.2));
+          p.setBrush(QColor("#22c55e"));
+          p.drawRoundedRect(osm_launch_btn_rect_, 7, 7);
+          p.setPen(QColor("#08120c"));
+          QFont launch_font = old_font;
+          launch_font.setBold(true);
+          p.setFont(launch_font);
+          p.drawText(osm_launch_btn_rect_, Qt::AlignCenter,
+                     QStringLiteral("LAUNCH"));
+          p.setFont(old_font);
+        } else {
+          osm_launch_btn_rect_ = QRect();
+          controller_gear_btn_rect_ = QRect();
+          if (crossbow_distance_spin_)
+            crossbow_distance_spin_->hide();
+          if (crossbow_nfz_composite_check_)
+            crossbow_nfz_composite_check_->hide();
         }
-        if (center_group_x > max_center_group_x) {
-          center_group_x = max_center_group_x;
-        }
-        crossbow_page_prev_btn_rect_ = QRect(center_group_x,
-                                             pager_y,
-                                             pager_btn_w,
-                                             pager_btn_h);
-        crossbow_page_next_btn_rect_ = QRect(crossbow_page_prev_btn_rect_.right() + 8,
-                                             pager_y,
-                                             pager_btn_w,
-                                             pager_btn_h);
-        p.setPen(QPen(QColor(148, 163, 184, 210), 1.0));
-        p.setBrush(QColor(30, 41, 59, 210));
-        p.drawRoundedRect(page_left_rect, 6, 6);
-        p.drawRoundedRect(crossbow_page_prev_btn_rect_, 6, 6);
-        p.drawRoundedRect(crossbow_page_next_btn_rect_, 6, 6);
-        p.setPen(QColor("#e2e8f0"));
-          p.drawText(page_left_rect, Qt::AlignCenter, sort_label);
-          p.drawText(crossbow_page_prev_btn_rect_, Qt::AlignCenter, cbow_text("Prev", "上一頁"));
-          p.drawText(crossbow_page_next_btn_rect_, Qt::AlignCenter, cbow_text("Next", "下一頁"));
-        p.drawText(page_text_rect,
-                   Qt::AlignRight | Qt::AlignVCenter,
-             zh ? QString::fromUtf8("頁面 %1/%2")
-                  .arg(crossbow_stage_page_ + 1)
-                  .arg(crossbow_stage_total_pages_)
-                : QString("Page %1/%2")
-                  .arg(crossbow_stage_page_ + 1)
-                  .arg(crossbow_stage_total_pages_));
 
         crossbow_whitelist_unsync_btn_rect_ = QRect();
         crossbow_wifi_allow_apply_btn_rect_ = QRect();
@@ -660,7 +705,7 @@ void MapWidget::paintEvent(QPaintEvent *event) {
         else if (crossbow_view_mode_ == 1) {
           const int lx = card.x() + 14;
           const int lw = card.width() - 28;
-          const int content_bot = crossbow_stage_launch_btn_rect_.y() - 10;
+          const int content_bot = card.bottom() - 56;
           const QRect wl_card(lx, wtab_y + wtab_h + 8, lw,
                               std::max(60, content_bot - (wtab_y + wtab_h + 8)));
           p.setPen(QPen(QColor(71, 85, 105, 210), 1.0));
@@ -709,7 +754,7 @@ void MapWidget::paintEvent(QPaintEvent *event) {
         else if (crossbow_view_mode_ == 2) {
           const int lx = card.x() + 14;
           const int lw = card.width() - 28;
-          const int content_bot = crossbow_stage_launch_btn_rect_.y() - 10;
+          const int content_bot = card.bottom() - 56;
           const QRect bl_card(lx, wtab_y + wtab_h + 8, lw,
                               std::max(60, content_bot - (wtab_y + wtab_h + 8)));
           p.setPen(QPen(QColor(71, 85, 105, 210), 1.0));
@@ -972,17 +1017,6 @@ void MapWidget::paintEvent(QPaintEvent *event) {
           }
         }
 
-        /* ====== LAUNCH button — always shown on all tabs ====== */
-        p.setPen(QPen(QColor(56, 189, 248, 230), 1.2));
-        p.setBrush(QColor(30, 64, 175, 210));
-        p.drawRoundedRect(crossbow_stage_launch_btn_rect_, 10, 10);
-        p.setPen(QColor("#e5e7eb"));
-        QFont btn_font = old_font;
-        btn_font.setBold(true);
-        p.setFont(btn_font);
-        p.drawText(crossbow_stage_launch_btn_rect_, Qt::AlignCenter,
-             cbow_text("LAUNCH", "\xe5\x95\x9f\xe5\x8b\x95"));
-
         p.restore();
         return;
       }
@@ -1023,6 +1057,13 @@ void MapWidget::paintEvent(QPaintEvent *event) {
           const bool receiver_valid =
               receiver_state_get(&receiver_lat, &receiver_lon) != 0;
           for (const auto &t : snap) {
+            if (!target_within_controller_count(t.device_id)) {
+              continue;
+            }
+            if (t.has_geo && !target_inside_controller_boundary(
+                                 t.drone_lat, t.drone_lon)) {
+              continue;
+            }
             double used_bearing = t.bearing_deg;
             double used_distance = t.distance_m;
             bool used_has_bearing = t.has_bearing;
@@ -1039,11 +1080,14 @@ void MapWidget::paintEvent(QPaintEvent *event) {
                 !t.whitelisted && used_has_bearing && used_has_distance && used_distance > 0.0 &&
                 (t.confirmed_dji || t.source == QStringLiteral("aoa-passive") ||
                  t.source == QStringLiteral("bt-le-rid") ||
-               t.source == QStringLiteral("ble-rid") ||
+                 t.source == QStringLiteral("ble-rid") ||
+                 t.source == QStringLiteral("esp32-rid") ||
+                 t.source == QStringLiteral("usrp-rid") ||
                  t.source == QStringLiteral("wifi-nan-rid") ||
                  t.source == QStringLiteral("wifi-rid"));
             if (drawable_target) {
               DroneCenterRadarPoint rp;
+              rp.uav_id = t.device_id;
               rp.bearing_deg = used_bearing;
               rp.distance_m = used_distance;
               rp.speed_mps = t.speed_mps;
@@ -1052,8 +1096,10 @@ void MapWidget::paintEvent(QPaintEvent *event) {
                   (t.confirmed_dji || t.source == QStringLiteral("aoa-passive"));
               rp.is_ble_rid = (t.source == QStringLiteral("bt-le-rid") ||
                                t.source == QStringLiteral("ble-rid"));
-                rp.is_wifi_rid = (t.source == QStringLiteral("wifi-rid") ||
-                        t.source == QStringLiteral("wifi-nan-rid"));
+              rp.is_wifi_rid = (t.source == QStringLiteral("wifi-rid") ||
+                                t.source == QStringLiteral("wifi-nan-rid") ||
+                                t.source == QStringLiteral("esp32-rid") ||
+                                t.source == QStringLiteral("usrp-rid"));
               if ((int)in.radar_points.size() < 12) {
                 in.radar_points.push_back(rp);
               }

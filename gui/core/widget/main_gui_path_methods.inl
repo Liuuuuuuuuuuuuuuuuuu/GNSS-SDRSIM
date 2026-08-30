@@ -518,13 +518,110 @@ bool MapWidget::lonlat_to_osm_screen(double lat_deg, double lon_deg,
 }
 
 void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
+  // Radar/Live Capture can receive RID fixes before a Controller CENTER has
+  // been delivered (for example after restarting only the GNSS GUI).  Seed the
+  // OSM observer from the in-boundary target centroid so map markers are not
+  // suppressed merely because selected_llh has not been initialized yet.
+  const bool selected_center_valid =
+      has_selected_llh_ && std::isfinite(selected_lat_deg_) &&
+      std::isfinite(selected_lon_deg_) &&
+      !(std::abs(selected_lat_deg_) < 1e-9 &&
+        std::abs(selected_lon_deg_) < 1e-9);
+  if (is_crossbow_mode() && !selected_center_valid && dji_detect_mgr_) {
+    const auto seed_targets = dji_detect_mgr_->targets_snapshot();
+    double sum_lat = 0.0;
+    double sum_lon = 0.0;
+    int seed_count = 0;
+    for (const auto &target : seed_targets) {
+      if (!target_within_controller_count(target.device_id) ||
+          target.whitelisted || !target.has_geo ||
+          !std::isfinite(target.drone_lat) ||
+          !std::isfinite(target.drone_lon)) {
+        continue;
+      }
+      sum_lat += target.drone_lat;
+      sum_lon += target.drone_lon;
+      ++seed_count;
+    }
+    if (seed_count > 0) {
+      selected_lat_deg_ = sum_lat / seed_count;
+      selected_lon_deg_ = wrap_lon_deg(sum_lon / seed_count);
+      selected_h_m_ = 0.0;
+      has_selected_llh_ = true;
+      receiver_state_set(selected_lat_deg_, selected_lon_deg_);
+      receiver_anim_valid_ = true;
+      receiver_anim_lat_deg_ = selected_lat_deg_;
+      receiver_anim_lon_deg_ = selected_lon_deg_;
+      receiver_anim_target_lat_deg_ = selected_lat_deg_;
+      receiver_anim_target_lon_deg_ = selected_lon_deg_;
+      receiver_anim_last_tp_ = std::chrono::steady_clock::now();
+      crossbow_auto_overview_done_ = false;
+    }
+  }
+
+  // On the first valid Crossbow target set, restore an overview containing
+  // both the observer and every geolocated hostile UAV.  Controller scenes
+  // may span hundreds of metres, so retaining a previous zoom-20 viewport can
+  // otherwise put every red target marker just outside the OSM panel.
+  if (is_crossbow_mode() && !crossbow_auto_overview_done_ &&
+      !is_map_center_locked() &&
+      has_selected_llh_ && dji_detect_mgr_ &&
+      panel.width() >= 120 && panel.height() >= 120) {
+    std::vector<LonLat> overview_points;
+    overview_points.push_back(
+        {wrap_lon_deg(selected_lon_deg_), selected_lat_deg_});
+    // Include the configured radial boundary so OSM uses the same physical
+    // scale as both radar views instead of fitting only the current targets.
+    const double boundary_m = std::max(10.0, controller_boundary_half_m_);
+    const double lat_delta = boundary_m / 111320.0;
+    const double cos_lat = std::max(
+        0.15, std::cos(selected_lat_deg_ * M_PI / 180.0));
+    const double lon_delta = boundary_m / (111320.0 * cos_lat);
+    overview_points.push_back(
+        {wrap_lon_deg(selected_lon_deg_), selected_lat_deg_ + lat_delta});
+    overview_points.push_back(
+        {wrap_lon_deg(selected_lon_deg_), selected_lat_deg_ - lat_delta});
+    overview_points.push_back(
+        {wrap_lon_deg(selected_lon_deg_ + lon_delta), selected_lat_deg_});
+    overview_points.push_back(
+        {wrap_lon_deg(selected_lon_deg_ - lon_delta), selected_lat_deg_});
+    const auto overview_targets = dji_detect_mgr_->targets_snapshot();
+    for (const auto &target : overview_targets) {
+      if (target_within_controller_count(target.device_id) &&
+          !target.whitelisted && target.has_geo &&
+          std::isfinite(target.drone_lat) &&
+          std::isfinite(target.drone_lon)) {
+        overview_points.push_back(
+            {wrap_lon_deg(target.drone_lon), target.drone_lat});
+      }
+    }
+    if (overview_points.size() > 1) {
+      MapViewportFit fit;
+      if (map_viewport_fit_points(overview_points, panel.width(), panel.height(),
+                                  4, 20, 0.78, 0.74, &fit)) {
+        osm_zoom_ = fit.zoom;
+        osm_zoom_base_ = fit.zoom;
+        osm_center_px_x_ = fit.center_x;
+        osm_center_px_y_ = fit.center_y;
+        normalize_osm_center();
+        request_visible_tiles();
+        osm_bg_needs_redraw_ = true;
+        crossbow_auto_overview_done_ = true;
+      }
+    }
+  }
+
   osm_panel_rect_ = panel;
   if (panel.width() < 8 || panel.height() < 8) return;
   const auto map_perf_start_tp = std::chrono::steady_clock::now();
   double map_tile_fetch_ms = 0.0;
   double map_bg_compose_ms = 0.0;
   double map_overlay_draw_ms = 0.0;
-  request_visible_tiles();
+  // Live UAV updates repaint this function at high frequency. Tile discovery
+  // is only needed when the viewport/background changes, not for every moving
+  // marker frame.
+  if (osm_bg_needs_redraw_ || dragging_osm_ || tile_cache_.empty())
+    request_visible_tiles();
   map_tile_fetch_ms =
       std::chrono::duration<double, std::milli>(
           std::chrono::steady_clock::now() - map_perf_start_tp)
@@ -540,9 +637,11 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
   }
 
   // Mode transition hook: switching from spoof/jam to cross should immediately
-  // activate cross-specific interaction state.
+  // activate cross-specific interaction state. Only once actually running
+  // (STOP/RUN state), so merely selecting Crossbow in the mode switch has no
+  // side effects until START is pressed.
   if (interference_selection != last_interference_selection_) {
-    const bool entering_cross = (interference_selection == 2);
+    const bool entering_cross = (interference_selection == 2 && running_ui);
     last_interference_selection_ = interference_selection;
     if (entering_cross) {
       reset_crossbow_direction_state();
@@ -564,20 +663,9 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
         }
         crossbow_has_mouse_ = true;
 
-        // Auto-zoom to ensure the 50m ring is well visible on crossbow entry.
-        {
-          const double cos_lat_az = std::max(0.15,
-              std::cos(selected_lat_deg_ * M_PI / 180.0));
-          // Target: 50m ring occupies ~120 px radius on screen.
-          const double az_target_mpp = 50.0 / 120.0;
-          const double az_zoom_f = std::log2(
-              (40075016.0 * cos_lat_az) / (256.0 * az_target_mpp));
-          const int az_zoom = std::max(15, std::min(20, (int)std::llround(az_zoom_f)));
-          if (osm_zoom_ < az_zoom) {
-            osm_zoom_ = az_zoom;
-            request_visible_tiles();
-          }
-        }
+        // START already restored the exact user-selected viewport at 1.00X.
+        // Do not apply a second close-range zoom here: it both overrides the
+        // selected scale and can expose an all-loading-tile frame.
       }
     }
   }
@@ -710,14 +798,15 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
   osm_in.jam_selected = jam_selected;
   osm_in.can_undo = can_undo;
   osm_in.dark_map_mode = dark_map_mode_;
+  osm_in.show_sector_button = (interference_selection == 2);
+  osm_in.sector_visible = crossbow_osm_sector_visible_;
   osm_in.tutorial_enabled = tutorial_enabled_;
   osm_in.tutorial_hovered = tutorial_toggle_hovered_;
   osm_in.tutorial_overlay_visible = tutorial_overlay_visible_;
   osm_in.tutorial_step = tutorial_step_;
   osm_in.show_search_return = show_search_return_;
   osm_in.search_box_rect = search_box_ ? search_box_->geometry() : QRect();
-  osm_in.show_launch_button =
-      running_ui && (interference_selection == 2) && !tx_active;
+  osm_in.show_launch_button = false;
   osm_in.nfz_layer_visible = nfz_layer_visible_;
   osm_in.tx_active = tx_active;
   osm_in.elapsed_sec = elapsed_sec;
@@ -731,14 +820,29 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
   osm_in.scale_ruler_end_fixed = scale_ruler_end_fixed_;
   osm_in.plan_status = QString::fromStdString(plan_status_);
 
-  const bool bg_needs_rebuild = osm_bg_needs_redraw_ || !osm_bg_cache_valid_ ||
-      osm_bg_cache_size_ != panel.size() || osm_bg_cache_zoom_ != osm_zoom_ ||
-      osm_bg_cache_center_px_x_ != osm_center_px_x_ ||
-      osm_bg_cache_center_px_y_ != osm_center_px_y_ ||
-      osm_bg_cache_dark_map_mode_ != dark_map_mode_;
+  constexpr int kDragCachePaddingPx = 256;
+  const QSize desired_cache_size(
+      panel.width() + kDragCachePaddingPx * 2,
+      panel.height() + kDragCachePaddingPx * 2);
+  const double cached_drag_dx = osm_center_px_x_ - osm_bg_cache_center_px_x_;
+  const double cached_drag_dy = osm_center_px_y_ - osm_bg_cache_center_px_y_;
+  const bool drag_inside_cached_margin =
+      std::abs(cached_drag_dx) <= kDragCachePaddingPx - 8 &&
+      std::abs(cached_drag_dy) <= kDragCachePaddingPx - 8;
+  const bool can_translate_cached_bg = dragging_osm_ && osm_bg_cache_valid_ &&
+      !osm_bg_cache_.isNull() && osm_bg_cache_size_ == desired_cache_size &&
+      osm_bg_cache_zoom_ == osm_zoom_ &&
+      osm_bg_cache_dark_map_mode_ == dark_map_mode_ &&
+      drag_inside_cached_margin;
+  const bool bg_needs_rebuild = !can_translate_cached_bg &&
+      (osm_bg_needs_redraw_ || !osm_bg_cache_valid_ ||
+       osm_bg_cache_size_ != desired_cache_size || osm_bg_cache_zoom_ != osm_zoom_ ||
+       osm_bg_cache_center_px_x_ != osm_center_px_x_ ||
+       osm_bg_cache_center_px_y_ != osm_center_px_y_ ||
+       osm_bg_cache_dark_map_mode_ != dark_map_mode_);
   const auto bg_compose_start_tp = std::chrono::steady_clock::now();
   if (bg_needs_rebuild) {
-    osm_bg_cache_size_ = panel.size();
+    osm_bg_cache_size_ = desired_cache_size;
     osm_bg_cache_zoom_ = osm_zoom_;
     osm_bg_cache_center_px_x_ = osm_center_px_x_;
     osm_bg_cache_center_px_y_ = osm_center_px_y_;
@@ -748,13 +852,25 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
     osm_bg_cache_.fill(QColor("#081425"));
     if (!osm_bg_cache_.isNull()) {
       QPainter cache_p(&osm_bg_cache_);
-      map_draw_osm_panel_background(cache_p, osm_in);
+      MapOsmPanelInput cache_in = osm_in;
+      cache_in.panel = QRect(QPoint(0, 0), desired_cache_size);
+      map_draw_osm_panel_static(cache_p, cache_in);
     }
     osm_bg_cache_valid_ = true;
   }
 
   if (!osm_bg_cache_.isNull()) {
-    p.drawImage(panel.topLeft(), osm_bg_cache_);
+    if (can_translate_cached_bg) {
+      const QRect source_rect(
+          kDragCachePaddingPx + (int)std::llround(cached_drag_dx),
+          kDragCachePaddingPx + (int)std::llround(cached_drag_dy),
+          panel.width(), panel.height());
+      p.drawImage(panel, osm_bg_cache_, source_rect);
+    } else {
+      const QRect source_rect(kDragCachePaddingPx, kDragCachePaddingPx,
+                              panel.width(), panel.height());
+      p.drawImage(panel, osm_bg_cache_, source_rect);
+    }
   }
   map_bg_compose_ms =
       std::chrono::duration<double, std::milli>(
@@ -764,12 +880,19 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
   const auto overlay_draw_start_tp = std::chrono::steady_clock::now();
 
   MapOsmPanelState osm_out;
-  map_draw_osm_panel_overlay(p, osm_in, &osm_out);
+  // NFZ polygons are static for a viewport and are already baked into the
+  // background cache above. Avoid re-tessellating them on every 60 FPS UAV
+  // marker refresh.
+  MapOsmPanelInput dynamic_osm_in = osm_in;
+  dynamic_osm_in.nfz_zones = nullptr;
+  map_draw_osm_panel_overlay(p, dynamic_osm_in, &osm_out);
   lang_btn_rect_ = osm_out.lang_btn_rect;
   back_btn_rect_ = osm_out.back_btn_rect;
   osm_recenter_btn_rect_ = osm_out.recenter_btn_rect;
   nfz_btn_rect_ = osm_out.nfz_btn_rect;
   dark_mode_btn_rect_ = osm_out.dark_mode_btn_rect;
+  osm_sector_btn_rect_ = osm_out.sector_btn_rect;
+  rid_controller_btn_rect_ = osm_out.rid_controller_btn_rect;
   tutorial_toggle_rect_ = osm_out.tutorial_toggle_rect;
   search_return_btn_rect_ = osm_out.search_return_btn_rect;
   osm_stop_btn_rect_ = osm_out.osm_stop_btn_rect;
@@ -779,21 +902,38 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
   osm_status_badge_rects_ = osm_out.status_badge_rects;
   osm_nfz_legend_row_rects_ = osm_out.nfz_legend_row_rects;
 
-  // DJI model HUD: only show in crossbow mode, near map center-top.
-  if (is_crossbow_mode() && dji_detect_ui_detected_) {
+  // The former "UAV DETECTED" HUD was removed; target details now live in
+  // the Live Capture table and radar markers only.
+  if (false && is_crossbow_mode() && dji_detect_ui_detected_) {
     QString model_txt = dji_detect_ui_model_.trimmed();
     if (model_txt.isEmpty()) {
       model_txt = QStringLiteral("Unknown model");
     }
     model_txt = model_txt.toUpper();
     const int conf_pct = (int)std::llround(std::max(0.0, std::min(1.0, dji_detect_ui_confidence_)) * 100.0);
-    const int n_targets = std::max(1, dji_detect_ui_target_count_);
+    int esp32_rid_count = 0;
+    if (dji_detect_mgr_) {
+      const auto snap = dji_detect_mgr_->targets_snapshot();
+      for (const auto &t : snap) {
+        if (!t.whitelisted &&
+            (t.source == QStringLiteral("esp32-rid") ||
+             t.source == QStringLiteral("usrp-rid"))) {
+          ++esp32_rid_count;
+        }
+      }
+    }
+    const int n_targets = esp32_rid_count > 0
+        ? esp32_rid_count : std::max(1, dji_detect_ui_target_count_);
 
     // Build extended HUD with trajectory and state lines.
-    QString line1 = QString("DJI x%1 | TOP %2 (%3%)")
-                        .arg(n_targets)
-                        .arg(model_txt)
-                        .arg(conf_pct);
+    QString line1 = esp32_rid_count > 0
+        ? QString("UAV DETECTED x%1 | SOURCE ESP32 RF | RX USRP RX2 (%2%)")
+              .arg(n_targets)
+              .arg(conf_pct)
+        : QString("UAV DETECTED x%1 | SOURCE %2 (%3%)")
+              .arg(n_targets)
+              .arg(model_txt)
+              .arg(conf_pct);
     QString line2;
     {
       // Find best target velocity for display.
@@ -870,8 +1010,8 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
     p.setFont(old_font);
   }
 
-  // Compact DJI/RID debug overlay for field verification.
-  if (is_crossbow_mode() && dji_detect_mgr_) {
+  // The former RID DBG / Last RID diagnostic HUDs were removed from the map.
+  if (false && is_crossbow_mode() && dji_detect_mgr_) {
     const auto snap = dji_detect_mgr_->targets_snapshot();
     const auto rid_diag = dji_detect_mgr_->last_rid_diag_snapshot();
     const auto rid_runtime = dji_detect_mgr_->last_rid_runtime_snapshot();
@@ -892,9 +1032,12 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
 
     const int conf_pct = (int)std::llround(
         std::max(0.0, std::min(1.0, dji_detect_ui_confidence_)) * 100.0);
-    const QString src_txt = dji_detect_ui_source_.trimmed().isEmpty()
-                                ? QStringLiteral("n/a")
-                                : dji_detect_ui_source_.trimmed();
+    const QString raw_src_txt = dji_detect_ui_source_.trimmed();
+    const QString src_txt =
+        (raw_src_txt == QStringLiteral("esp32-rid") ||
+         raw_src_txt == QStringLiteral("usrp-rid"))
+            ? QStringLiteral("ESP32 RF / USRP RX2")
+            : (raw_src_txt.isEmpty() ? QStringLiteral("n/a") : raw_src_txt);
     const QString model_txt = dji_detect_ui_model_.trimmed().isEmpty()
                     ? QStringLiteral("n/a")
                     : dji_detect_ui_model_.trimmed();
@@ -1162,9 +1305,6 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
           const double recv_lon = osm_in.receiver_lon_deg;
           const double cos_lat_d = std::max(0.15,
               std::cos(recv_lat * M_PI / 180.0));
-          const double mpp_d = (40075016.0 * cos_lat_d) /
-              (256.0 * std::pow(2.0, static_cast<double>(zoom_level)));
-          const double ppm_d = (mpp_d > 1e-12) ? 1.0 / mpp_d : 1.0;
           const double world_sz_d = osm_world_size_for_zoom(zoom_level);
           const double left_d = panel_cx_px -
               static_cast<double>(view_rect.width()) * 0.5;
@@ -1177,14 +1317,46 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
           p.setClipRect(view_rect);
 
           for (const auto &t : dots) {
-            if (!t.confirmed_dji || t.whitelisted) continue;
+            if (!target_within_controller_count(t.device_id)) continue;
+            const bool live_rid_target =
+                t.source == QStringLiteral("esp32-rid") ||
+                t.source == QStringLiteral("usrp-rid") ||
+                t.source == QStringLiteral("wifi-rid") ||
+                t.source == QStringLiteral("wifi-nan-rid") ||
+                t.source == QStringLiteral("bt-le-rid") ||
+                t.source == QStringLiteral("ble-rid");
+            if (t.whitelisted || (!t.confirmed_dji && !live_rid_target)) continue;
             double tgt_lat_d = 0.0;
             double tgt_lon_d = 0.0;
-            double label_distance_m = t.distance_m;
+            const qint64 render_time_ms =
+                QDateTime::currentMSecsSinceEpoch() - 130;
             if (t.has_geo) {
               tgt_lat_d = t.drone_lat;
               tgt_lon_d = t.drone_lon;
-              label_distance_m = distance_m_approx(recv_lat, recv_lon, tgt_lat_d, tgt_lon_d);
+              // Render one RID interval behind real time and interpolate
+              // between adjacent fixes.  The ESP32 reports at ~102.4 ms;
+              // interpolation converts those discrete jumps into smooth 60
+              // FPS map motion without inventing a long extrapolation.
+              if (t.geo_trajectory.size() >= 2) {
+                for (size_t gi = 1; gi < t.geo_trajectory.size(); ++gi) {
+                  const auto &a = t.geo_trajectory[gi - 1];
+                  const auto &b = t.geo_trajectory[gi];
+                  if (render_time_ms < a.timestamp_ms ||
+                      render_time_ms > b.timestamp_ms ||
+                      b.timestamp_ms <= a.timestamp_ms)
+                    continue;
+                  const double f = std::clamp(
+                      (double)(render_time_ms - a.timestamp_ms) /
+                          (double)(b.timestamp_ms - a.timestamp_ms),
+                      0.0, 1.0);
+                  tgt_lat_d = a.lat + (b.lat - a.lat) * f;
+                  double lon_step = b.lon - a.lon;
+                  while (lon_step > 180.0) lon_step -= 360.0;
+                  while (lon_step < -180.0) lon_step += 360.0;
+                  tgt_lon_d = wrap_lon_deg(a.lon + lon_step * f);
+                  break;
+                }
+              }
             } else {
               if (!t.has_bearing || !t.has_distance || t.distance_m <= 0.0) continue;
               const double brg_rad_d = t.bearing_deg * M_PI / 180.0;
@@ -1215,36 +1387,152 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
             const QPointF dot_pt(static_cast<double>(sx_d),
                                  static_cast<double>(sy_d));
 
-            // Speed-history tail (points backward from travel direction)
-            if (t.has_velocity && t.speed_mps > 0.2) {
-              const double hdg_rad_d = t.heading_deg * M_PI / 180.0;
-              const double tail_px_d = std::min(40.0, t.speed_mps * ppm_d * 3.0);
-              const QPointF tail_end_d(dot_pt.x() - tail_px_d * std::sin(hdg_rad_d),
-                                       dot_pt.y() + tail_px_d * std::cos(hdg_rad_d));
-              p.setPen(QPen(QColor(255, 100, 100, 150), 1.5));
+            // Draw the actual GPS history on OSM.  This uses the same decoded
+            // fixes as Live Capture/radar, so panning and zooming preserve the
+            // geographically correct UAV path instead of a synthetic tail.
+            if (t.geo_trajectory.size() >= 2) {
+              QPainterPath geo_path;
+              bool have_geo_point = false;
+              for (const auto &history : t.geo_trajectory) {
+                if (history.timestamp_ms > render_time_ms) break;
+                if (!std::isfinite(history.lat) || !std::isfinite(history.lon) ||
+                    history.lat < -90.0 || history.lat > 90.0 ||
+                    history.lon < -180.0 || history.lon > 180.0) {
+                  have_geo_point = false;
+                  continue;
+                }
+                double hist_wx = osm_lon_to_world_x(history.lon, zoom_level);
+                const double hist_wy = osm_lat_to_world_y(history.lat, zoom_level);
+                for (int k = -1; k <= 1; ++k) {
+                  const double candidate = hist_wx + static_cast<double>(k) * world_sz_d;
+                  if (std::abs(candidate - panel_cx_px) <
+                      std::abs(hist_wx - panel_cx_px))
+                    hist_wx = candidate;
+                }
+                const QPointF history_pt(
+                    view_rect.x() + hist_wx - left_d,
+                    view_rect.y() + hist_wy - top_d);
+                if (!have_geo_point) {
+                  geo_path.moveTo(history_pt);
+                  have_geo_point = true;
+                } else {
+                  geo_path.lineTo(history_pt);
+                }
+              }
+              const QPointF smooth_end(
+                  view_rect.x() + wx_d - left_d,
+                  view_rect.y() + wy_d - top_d);
+              if (have_geo_point)
+                geo_path.lineTo(smooth_end);
+              p.setPen(QPen(QColor(255, 72, 92, 185), 2.0,
+                            Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
               p.setBrush(Qt::NoBrush);
-              p.drawLine(dot_pt, tail_end_d);
+              p.drawPath(geo_path);
             }
+
             // Red hostile dot
             p.setPen(QPen(QColor(160, 0, 0, 230), 1.5));
             p.setBrush(QColor(240, 50, 50, 210));
             p.drawEllipse(dot_pt, 5.5, 5.5);
-            // Distance label
+            // Live Capture UAV ID label.  Keep only the numeric suffix so
+            // RID-UAV-10 is rendered compactly as "10" beside its map dot.
             {
+              QString id_number;
+              for (int id_pos = t.device_id.size() - 1; id_pos >= 0; --id_pos) {
+                const QChar ch = t.device_id.at(id_pos);
+                if (!ch.isDigit()) break;
+                id_number.prepend(ch);
+              }
               QFont lbl_f;
-              lbl_f.setPixelSize(10);
+              lbl_f.setPixelSize(11);
               lbl_f.setBold(true);
               p.setFont(lbl_f);
-              p.setPen(QColor(255, 200, 200, 215));
-              p.drawText(QPointF(dot_pt.x() + 8.0, dot_pt.y() + 4.0),
-                         QString("%1m").arg(
-                             static_cast<int>(std::llround(label_distance_m))));
+              p.setPen(QColor(255, 225, 225, 240));
+              if (!id_number.isEmpty()) {
+                p.drawText(QPointF(dot_pt.x() + 8.0, dot_pt.y() + 4.0),
+                           id_number);
+              }
             }
           }
           p.restore();
         };
 
-        crossbow_draw_range_rings(p, panel, osm_zoom_, selected_lat_deg_, center_px);
+        if (crossbow_osm_sector_visible_) {
+          const double cos_lat_sector = std::max(
+              0.15, std::cos(selected_lat_deg_ * M_PI / 180.0));
+          const double mpp_sector = (40075016.0 * cos_lat_sector) /
+              (256.0 * std::pow(2.0, static_cast<double>(osm_zoom_)));
+          const double solid_radius_px =
+              std::min(150.0, controller_boundary_half_m_) /
+              std::max(1e-9, mpp_sector);
+          const double outer_radius_px = controller_boundary_half_m_ /
+              std::max(1e-9, mpp_sector);
+          const int active_sector = std::clamp(crossbow_active_sector_, 0, 2);
+          const bool detected =
+              crossbow_sector_counts_[(size_t)active_sector] > 0;
+          if (detected) {
+            QPainterPath osm_sector;
+            osm_sector.moveTo(center_px);
+            for (int si = 0; si <= 64; ++si) {
+              const double bearing = active_sector * 120.0 +
+                  120.0 * si / 64.0;
+              const double angle = (bearing - 90.0) * M_PI / 180.0;
+              osm_sector.lineTo(
+                  center_px.x() + std::cos(angle) * solid_radius_px,
+                  center_px.y() + std::sin(angle) * solid_radius_px);
+            }
+            osm_sector.closeSubpath();
+            p.setPen(QPen(QColor(255, 196, 64, 235), 2.0));
+            p.setBrush(QColor(255, 196, 64, 80));
+            p.drawPath(osm_sector);
+          }
+          for (int boundary = 0; boundary < 3; ++boundary) {
+            const double angle =
+                (boundary * 120.0 - 90.0) * M_PI / 180.0;
+            const QPointF inner(
+                center_px.x() + std::cos(angle) * solid_radius_px,
+                center_px.y() + std::sin(angle) * solid_radius_px);
+            const QPointF outer(
+                center_px.x() + std::cos(angle) * outer_radius_px,
+                center_px.y() + std::sin(angle) * outer_radius_px);
+            const bool active_edge = detected &&
+                (boundary == active_sector ||
+                 boundary == ((active_sector + 1) % 3));
+            // Permanently show all three 120-degree dividers. The primary
+            // 150 m section is solid; only the preparation section beyond it
+            // is dashed.
+            p.setPen(QPen(active_edge ? QColor(255, 196, 64, 240)
+                                     : QColor(226, 232, 240, 205),
+                          active_edge ? 2.2 : 1.5, Qt::SolidLine,
+                          Qt::RoundCap));
+            p.drawLine(QPointF(center_px), inner);
+            p.setPen(QPen(active_edge ? QColor(255, 196, 64, 240)
+                                     : QColor(226, 232, 240, 175),
+                          active_edge ? 2.2 : 1.2, Qt::DashLine,
+                          Qt::RoundCap));
+            p.drawLine(inner, outer);
+          }
+          const QStringList labels = {
+              QStringLiteral("0–120°"), QStringLiteral("120–240°"),
+              QStringLiteral("240–360°")};
+          for (int sector = 0; sector < 3; ++sector) {
+            const double angle =
+                (60.0 + sector * 120.0 - 90.0) * M_PI / 180.0;
+            const double label_r = outer_radius_px * 0.82;
+            const QPointF pos(center_px.x() + std::cos(angle) * label_r,
+                               center_px.y() + std::sin(angle) * label_r);
+            p.setPen(sector == active_sector && detected
+                         ? QColor(255, 224, 120)
+                         : QColor(226, 232, 240, 220));
+            p.drawText(QRectF(pos.x() - 40, pos.y() - 10, 80, 20),
+                       Qt::AlignCenter, labels[sector]);
+          }
+        }
+
+        crossbow_draw_range_rings(
+            p, panel, osm_zoom_, selected_lat_deg_, center_px,
+            controller_minimum_distance_m_,
+            controller_boundary_half_m_);
         draw_crossbow_target_dots(panel, osm_zoom_,
                                   osm_center_px_x_, osm_center_px_y_);
       }

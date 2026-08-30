@@ -63,7 +63,7 @@ static inline void reset_crossbow_gate_state(GuiControlState *ctrl) {
 
 bool control_logic_handle_click(int x, int y, int win_width, int win_height, GuiControlState *ctrl, std::mutex *ctrl_mtx,
                                 std::atomic<uint32_t> *start_req, std::atomic<uint32_t> *stop_req,
-                                std::atomic<uint32_t> *exit_req) {
+                                std::atomic<uint32_t> *exit_req, bool interference_only) {
     if (!ctrl || !ctrl_mtx || !start_req || !stop_req || !exit_req) return false;
 
     std::lock_guard<std::mutex> lk(*ctrl_mtx);
@@ -72,6 +72,30 @@ bool control_logic_handle_click(int x, int y, int win_width, int win_height, Gui
     compute_control_layout(win_width, win_height, &lo, ctrl->show_detailed_ctrl,
                            ctrl->signal_mode != SIG_MODE_MIXED);
     if (!rect_hit(lo.panel, x, y)) return false;
+
+    if (interference_only) {
+        const int jam_idx = segmented_index_hit(
+            lo.sw_jam, x, y, ctrl->crossbow_unlocked ? 3 : 2);
+        if (jam_idx < 0 || ctrl->running_ui) return false;
+        reset_crossbow_gate_state(ctrl);
+        if (jam_idx == 0) {
+            ctrl->interference_selection = 0;
+            ctrl->interference_mode = false;
+            return true;
+        }
+        if (ctrl->crossbow_unlocked && jam_idx == 1) {
+            ctrl->interference_selection = 2;
+            ctrl->interference_mode = false;
+            ctrl->llh_ready = false;
+            return true;
+        }
+        ctrl->interference_selection = 1;
+        ctrl->interference_mode = true;
+        if (ctrl->signal_mode == SIG_MODE_GPS && ctrl->fs_mhz < 2.6) {
+            ctrl->fs_mhz = 2.6;
+        }
+        return true;
+    }
 
     if (rect_hit(lo.btn_tab_simple, x, y)) {
         if (ctrl->show_detailed_ctrl) { ctrl->show_detailed_ctrl = false; return true; }
@@ -93,12 +117,16 @@ bool control_logic_handle_click(int x, int y, int win_width, int win_height, Gui
     }
     if (rect_hit(lo.btn_start, x, y)) {
         if (!ctrl->running_ui && ctrl->interference_selection >= 0) {
-            if (spoof_like_selection(ctrl->interference_selection) && !ctrl->spoof_allowed) {
+            // Crossbow is RX-only monitoring and never transmits spoof RINEX
+            // data, so it must not be blocked by the Spoof RINEX/internet gate.
+            if (ctrl->interference_selection == 0 && !ctrl->spoof_allowed) {
                 map_gui_push_alert(2, "__i18n__:alert.spoof_rinex_required");
                 return true;
             }
-            // Crossbow: allow START with auto-positioned observer, no map point required
-            // (removed: if (!ctrl->llh_ready) { map_gui_push_alert(...); return true; })
+            // Crossbow may obtain its first center from the Controller. If an
+            // OSM point was selected it remains authoritative; otherwise the
+            // Controller CENTER datagram will initialize and recenter the map
+            // immediately after its singleton window starts.
             
             // Enter running UI immediately so STOP and monitor widgets appear
             // without waiting for the main loop to consume the start request.
@@ -124,6 +152,7 @@ bool control_logic_handle_click(int x, int y, int win_width, int win_height, Gui
         if (crossbow_unlocked && jam_idx == 1) {
             ctrl->interference_selection = 2;
             ctrl->interference_mode = false;
+            ctrl->llh_ready = false;
             return true;
         }
 

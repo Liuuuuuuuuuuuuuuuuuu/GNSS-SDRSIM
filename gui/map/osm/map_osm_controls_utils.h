@@ -19,6 +19,8 @@ struct MapOsmControlsInput {
   bool dji_on = false;
   bool show_range_cap_legend = false;
   bool dark_map_mode = false;
+  bool show_sector_button = false;
+  bool sector_visible = true;
   bool tutorial_enabled = false;
   bool tutorial_hovered = false;
   bool show_search_return = false;
@@ -37,7 +39,9 @@ struct MapOsmControlsState {
   QRect recenter_btn_rect;
   QRect nfz_btn_rect;
   QRect dark_mode_btn_rect;
+  QRect sector_btn_rect;
   QRect tutorial_toggle_rect;
+  QRect rid_controller_btn_rect;
   QRect search_return_btn_rect;
   QRect osm_stop_btn_rect;
   QRect osm_launch_btn_rect;

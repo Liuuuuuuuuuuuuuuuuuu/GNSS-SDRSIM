@@ -13,6 +13,8 @@ struct MapOsmPressRects {
     QRect osm_stop_btn_rect;
     QRect osm_launch_btn_rect;
     QRect dark_mode_btn_rect;
+    QRect sector_btn_rect;
+    QRect rid_controller_btn_rect;
     QRect search_return_btn_rect;
     QRect nfz_btn_rect;
     QRect back_btn_rect;
@@ -32,6 +34,8 @@ struct MapOsmPressActions {
     std::function<void()> stop_simulation;
     std::function<void()> launch_signal;
     std::function<void()> toggle_dark_mode;
+    std::function<void()> toggle_sector;
+    std::function<void()> open_rid_controller;
     std::function<void()> restore_search;
     std::function<void()> toggle_nfz;
     std::function<void(int)> toggle_nfz_layer;
