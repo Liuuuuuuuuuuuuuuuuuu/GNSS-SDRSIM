@@ -365,10 +365,24 @@ void control_draw_three_switch(QPainter &p, const Rect &r, const QColor &border,
   p.setBrush(QColor(10, 20, 30, 200));
   p.drawPath(path);
 
-  int seg_w = r.w / 3;
+  const bool weighted_interference =
+      label_texts[1] == QStringLiteral("Auto Detect & Countermeasure");
+  const int weighted_left = (int)std::lround(r.w * 0.30);
+  const int weighted_middle = (int)std::lround(r.w * 0.40);
   for (int i = 0; i < 3; ++i) {
-    int sx = r.x + i * seg_w;
-    int sw = (i == 2) ? (r.w - 2 * seg_w) : seg_w;
+    int sx = 0;
+    int sw = 0;
+    if (weighted_interference) {
+      sx = r.x + (i == 0 ? 0 : (i == 1 ? weighted_left
+                                        : weighted_left + weighted_middle));
+      sw = (i == 0) ? weighted_left
+                    : ((i == 1) ? weighted_middle
+                                : r.w - weighted_left - weighted_middle);
+    } else {
+      const int seg_w = r.w / 3;
+      sx = r.x + i * seg_w;
+      sw = (i == 2) ? (r.w - 2 * seg_w) : seg_w;
+    }
     QRect seg(sx, seg_draw_y, sw, seg_draw_h);
 
     if (i == active_idx) {

@@ -6,7 +6,7 @@ void MapWidget::refresh_tick_timer() {
   if (!timer_)
     return;
 
-  int interval_ms = 16;
+  int interval_ms = 100;
   if (!isVisible() || isMinimized()) {
     interval_ms = 500;
   } else {
@@ -37,23 +37,23 @@ void MapWidget::refresh_tick_timer() {
 
     if (tutorial_overlay_visible_) {
       // Keep tutorial animation smooth at baseline 60Hz cadence.
-      interval_ms = 16;
+      interval_ms = 100;
     } else if (dragging_osm_ || animating) {
       // Direct manipulation stays highly responsive.
-      interval_ms = 10;
+      interval_ms = 100;
     } else if (startup_boost || map_busy) {
-      // Tile decode/composition already uses a 33 ms batch timer; running the
+      // Tile decode/composition uses a 16 ms batch timer; running the
       // full scene loop at 100 Hz here only steals time from map painting.
-      interval_ms = 16;
+      interval_ms = 100;
     } else if (running_ui && interference_selection == 2) {
-      // Keep the map and radar responsive at the normal display cadence.
-      interval_ms = 16;
+      // Crossbow OSM/radar demo profile: one paint per 100 ms packet step.
+      interval_ms = 100;
     } else if (running_ui) {
       // Active runtime view: ~83Hz, still bounded to reduce signal impact.
-      interval_ms = 12;
+      interval_ms = 100;
     } else {
       // Idle view keeps the same baseline cadence.
-      interval_ms = 16;
+      interval_ms = 100;
     }
   }
 
@@ -222,8 +222,8 @@ void MapWidget::on_control_gear_click() {
       map_gui_push_alert(
           0,
           gui_language_is_zh_tw(ui_language_)
-              ? "偵測功能準備中，再連點 4 下齒輪可啟用 CROSSBOW"
-              : "Detection prep ready. Tap gear 4 more times to unlock CROSSBOW");
+              ? "偵測功能準備中，再連點 4 下齒輪可啟用 Auto Detect & Countermeasure"
+              : "Detection prep ready. Tap gear 4 more times to unlock Auto Detect & Countermeasure");
     }
   }
 

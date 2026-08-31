@@ -1533,6 +1533,36 @@ void MapWidget::draw_osm_panel(QPainter &p, const QRect &panel) {
             p, panel, osm_zoom_, selected_lat_deg_, center_px,
             controller_minimum_distance_m_,
             controller_boundary_half_m_);
+        // Match the radar's center 0-10 m proximity area on the map.
+        // targets_snapshot() already contains only packets retained by the
+        // freshness watchdog, so the highlight clears with stale UAV data.
+        bool osm_center_10m_detected = false;
+        if (dji_detect_mgr_) {
+          const auto proximity_targets = dji_detect_mgr_->targets_snapshot();
+          for (const auto &target : proximity_targets) {
+            if (!target_within_controller_count(target.device_id) ||
+                target.whitelisted || !target.has_geo)
+              continue;
+            if (distance_m_approx(selected_lat_deg_, selected_lon_deg_,
+                                  target.drone_lat, target.drone_lon) <= 10.0) {
+              osm_center_10m_detected = true;
+              break;
+            }
+          }
+        }
+        if (osm_center_10m_detected) {
+          const double proximity_cos_lat = std::max(
+              0.15, std::cos(selected_lat_deg_ * M_PI / 180.0));
+          const double proximity_mpp =
+              (40075016.0 * proximity_cos_lat) /
+              (256.0 * std::pow(2.0, static_cast<double>(osm_zoom_)));
+          const double radius_10m_px =
+              10.0 / std::max(1e-9, proximity_mpp);
+          p.setPen(QPen(QColor(134, 239, 172, 255), 2.8,
+                        Qt::DashLine, Qt::RoundCap));
+          p.setBrush(QColor(134, 239, 172, 165));
+          p.drawEllipse(QPointF(center_px), radius_10m_px, radius_10m_px);
+        }
         draw_crossbow_target_dots(panel, osm_zoom_,
                                   osm_center_px_x_, osm_center_px_y_);
       }

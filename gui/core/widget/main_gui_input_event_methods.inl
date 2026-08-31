@@ -195,11 +195,22 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
 
     if (!crossbow_sort_btn_rect_.isNull() &&
         crossbow_sort_btn_rect_.contains(event->pos())) {
-      crossbow_stage_sort_mode_ = (crossbow_stage_sort_mode_ + 1) % 3;
+      crossbow_stage_sort_mode_ = (crossbow_stage_sort_mode_ + 1) % 8;
       crossbow_stage_page_ = 0;
       update(right_bottom_region());
       event->accept();
       return;
+    }
+
+    for (const auto &hit : crossbow_column_hits_) {
+      if (hit.rect.contains(event->pos())) {
+        if (hit.column >= 0 && hit.column < 8)
+          crossbow_collapsed_columns_[(size_t)hit.column] =
+              !crossbow_collapsed_columns_[(size_t)hit.column];
+        update(right_bottom_region());
+        event->accept();
+        return;
+      }
     }
 
     if (!crossbow_page_prev_btn_rect_.isNull() &&
@@ -396,6 +407,16 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
 
 
     if (crossbow_mode && running_ui &&
+        crossbow_demo_shape_btn_rect_.contains(event->pos())) {
+      crossbow_demo_shape_mode_ = (crossbow_demo_shape_mode_ + 1) % 3;
+      clear_crossbow_demo_session();
+      update(right_bottom_region());
+      update(osm_panel_rect_);
+      event->accept();
+      return;
+    }
+
+    if (crossbow_mode && running_ui &&
         controller_gear_btn_rect_.contains(event->pos())) {
       launch_esp32_rid_controller(this);
       event->accept();
@@ -455,6 +476,7 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
       }
     };
     actions.stop_simulation = [this]() {
+      crossbow_launch_location_pending_ = false;
       if (dji_detect_mgr_)
         dji_detect_mgr_->clear_targets();
       controller_transmission_active_ = false;
@@ -476,10 +498,15 @@ void MapWidget::mousePressEvent(QMouseEvent *event) {
       update(osm_panel_rect_);
     };
     actions.launch_signal = [this]() {
-      if (is_crossbow_mode() && crossbow_power_decision_.uav_ids.empty()) {
-        map_gui_push_alert(1,
-            "Crossbow: no UAV detected in the three 120-degree sectors");
-        return;
+      if (is_crossbow_mode()) {
+        if (!has_selected_llh_) {
+          crossbow_launch_location_pending_ = true;
+          map_gui_push_alert(
+              1, "Select a center point on the map, then press LAUNCH again");
+          update(osm_panel_rect_);
+          return;
+        }
+        crossbow_launch_location_pending_ = false;
       }
       map_gui_reset_monitor_views();
       g_gui_launch_req.fetch_add(1);
@@ -787,8 +814,10 @@ void MapWidget::mouseReleaseEvent(QMouseEvent *event) {
       }
     }
 
+    const bool map_runtime_active =
+        running_ui && !crossbow_launch_location_pending_;
     if (map_osm_handle_left_release(
-            event->pos(), osm_panel_rect_, is_jam_map_locked(), running_ui,
+            event->pos(), osm_panel_rect_, is_jam_map_locked(), map_runtime_active,
             &suppress_left_click_release_, &dragging_osm_, &drag_moved_osm_,
             [this](const QPoint &pos) { set_preview_target(pos, PATH_MODE_LINE); },
             [this](const QPoint &pos) {

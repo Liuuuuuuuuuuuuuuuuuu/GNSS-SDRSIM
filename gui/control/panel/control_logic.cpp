@@ -61,6 +61,16 @@ static inline void reset_crossbow_gate_state(GuiControlState *ctrl) {
     ctrl->crossbow_distance_ok = false;
 }
 
+static int interference_segment_hit(const Rect &r, int x, int y,
+                                    bool three_segments) {
+    if (!three_segments) return segmented_index_hit(r, x, y, 2);
+    if (!rect_hit(r, x, y)) return -1;
+    const double ratio = (double)(x - r.x) / std::max(1, r.w);
+    if (ratio < 0.30) return 0;
+    if (ratio < 0.70) return 1;
+    return 2;
+}
+
 bool control_logic_handle_click(int x, int y, int win_width, int win_height, GuiControlState *ctrl, std::mutex *ctrl_mtx,
                                 std::atomic<uint32_t> *start_req, std::atomic<uint32_t> *stop_req,
                                 std::atomic<uint32_t> *exit_req, bool interference_only) {
@@ -74,8 +84,8 @@ bool control_logic_handle_click(int x, int y, int win_width, int win_height, Gui
     if (!rect_hit(lo.panel, x, y)) return false;
 
     if (interference_only) {
-        const int jam_idx = segmented_index_hit(
-            lo.sw_jam, x, y, ctrl->crossbow_unlocked ? 3 : 2);
+        const int jam_idx = interference_segment_hit(
+            lo.sw_jam, x, y, ctrl->crossbow_unlocked);
         if (jam_idx < 0 || ctrl->running_ui) return false;
         reset_crossbow_gate_state(ctrl);
         if (jam_idx == 0) {
@@ -139,7 +149,7 @@ bool control_logic_handle_click(int x, int y, int win_width, int win_height, Gui
     }
 
     const bool crossbow_unlocked = ctrl->crossbow_unlocked;
-    int jam_idx = segmented_index_hit(lo.sw_jam, x, y, crossbow_unlocked ? 3 : 2);
+    int jam_idx = interference_segment_hit(lo.sw_jam, x, y, crossbow_unlocked);
     if (jam_idx >= 0) {
         if (ctrl->running_ui) return false;
         reset_crossbow_gate_state(ctrl);

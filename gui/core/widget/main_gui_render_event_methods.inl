@@ -42,6 +42,8 @@ void MapWidget::paintEvent(QPaintEvent *event) {
     crossbow_distance_spin_->hide();
   if (crossbow_nfz_composite_check_ && !crossbow_staging_panel)
     crossbow_nfz_composite_check_->hide();
+  if (crossbow_sort_combo_ && !crossbow_staging_panel)
+    crossbow_sort_combo_->hide();
 
   bool tutorial_waveform_preview =
       tutorial_overlay_visible_ && !running_ui &&
@@ -104,10 +106,20 @@ void MapWidget::paintEvent(QPaintEvent *event) {
         auto normalize_token = [](const QString &value) {
           return value.trimmed().toLower().replace('-', ':');
         };
-        p.drawText(QRect(card.x() + 12, card.y() + 8, card.width() - 24, 24),
+        p.drawText(QRect(card.x() + 12, card.y() + 8, card.width() - 160, 24),
              Qt::AlignLeft | Qt::AlignVCenter,
              cbow_text("Wireshark Live Capture / RID Stage",
                  "Wireshark 即時擷取 / RID 偵測階段"));
+        crossbow_sort_btn_rect_ = QRect();
+        if (crossbow_sort_combo_) {
+          const QRect sort_rect(card.right() - 144, card.y() + 6, 132, 28);
+          if (crossbow_sort_combo_->geometry() != sort_rect)
+            crossbow_sort_combo_->setGeometry(sort_rect);
+          if (crossbow_sort_combo_->currentIndex() != crossbow_stage_sort_mode_)
+            crossbow_sort_combo_->setCurrentIndex(crossbow_stage_sort_mode_);
+          crossbow_sort_combo_->show();
+          crossbow_sort_combo_->raise();
+        }
 
         // STOP and LAUNCH both live on the left-side OSM map panel (same as
         // spoof/jam mode); this stage panel is read-only telemetry only.
@@ -121,7 +133,7 @@ void MapWidget::paintEvent(QPaintEvent *event) {
         crossbow_tab_whitelist_rect_ = QRect();
         crossbow_tab_blacklist_rect_ = QRect();
         crossbow_tab_bridge_rect_ = QRect();
-        crossbow_sort_btn_rect_ = QRect();
+        crossbow_column_hits_.clear();
         crossbow_page_prev_btn_rect_ = QRect();
         crossbow_page_next_btn_rect_ = QRect();
 
@@ -394,12 +406,6 @@ void MapWidget::paintEvent(QPaintEvent *event) {
         if (crossbow_stage_sort_mode_ == 0) {
           std::stable_sort(stage_rows.begin(), stage_rows.end(),
                            [](const StageRow &a, const StageRow &b) {
-                             if (a.has_rssi != b.has_rssi) {
-                               return a.has_rssi && !b.has_rssi;
-                             }
-                             if (a.has_rssi && b.has_rssi && std::fabs(a.rssi_dbm - b.rssi_dbm) > 1e-6) {
-                               return a.rssi_dbm > b.rssi_dbm;
-                             }
                              if (a.has_distance != b.has_distance) {
                                return a.has_distance && !b.has_distance;
                              }
@@ -407,21 +413,33 @@ void MapWidget::paintEvent(QPaintEvent *event) {
                                  std::fabs(a.distance_m - b.distance_m) > 1e-6) {
                                return a.distance_m < b.distance_m;
                              }
-                             return a.last_seen_ms > b.last_seen_ms;
+                             return a.device_id < b.device_id;
                            });
         } else if (crossbow_stage_sort_mode_ == 1) {
           std::stable_sort(stage_rows.begin(), stage_rows.end(),
                            [](const StageRow &a, const StageRow &b) {
-                             if (std::fabs(a.threat_score - b.threat_score) > 1e-6) {
-                               return a.threat_score > b.threat_score;
-                             }
-                             return a.last_seen_ms > b.last_seen_ms;
+                             return a.device_id < b.device_id;
                            });
-        } else {
+        } else if (crossbow_stage_sort_mode_ == 2) {
           std::stable_sort(stage_rows.begin(), stage_rows.end(),
                            [](const StageRow &a, const StageRow &b) {
-                             return a.last_seen_ms > b.last_seen_ms;
+                             return a.essid < b.essid;
                            });
+        } else if (crossbow_stage_sort_mode_ == 3) {
+          std::stable_sort(stage_rows.begin(), stage_rows.end(),
+                           [](const StageRow &a, const StageRow &b) { return a.mac < b.mac; });
+        } else if (crossbow_stage_sort_mode_ == 4) {
+          std::stable_sort(stage_rows.begin(), stage_rows.end(),
+                           [](const StageRow &a, const StageRow &b) { return a.drone_lat < b.drone_lat; });
+        } else if (crossbow_stage_sort_mode_ == 5) {
+          std::stable_sort(stage_rows.begin(), stage_rows.end(),
+                           [](const StageRow &a, const StageRow &b) { return a.drone_lon < b.drone_lon; });
+        } else if (crossbow_stage_sort_mode_ == 6) {
+          std::stable_sort(stage_rows.begin(), stage_rows.end(),
+                           [](const StageRow &a, const StageRow &b) { return a.speed_mps > b.speed_mps; });
+        } else {
+          std::stable_sort(stage_rows.begin(), stage_rows.end(),
+                           [](const StageRow &a, const StageRow &b) { return a.frame_counter < b.frame_counter; });
         }
         std::stable_partition(stage_rows.begin(), stage_rows.end(),
                               [&](const StageRow &row) {
@@ -446,7 +464,6 @@ void MapWidget::paintEvent(QPaintEvent *event) {
                             .arg(display_rid_count).arg(display_rid_count)
                       : QString("Live UAVs detected: %1  Valid RID IDs: %2")
                             .arg(display_rid_count).arg(display_rid_count));
-
         ly += summary_h + 4;
 
         const int launch_area_h = g_tx_active.load() ? 12 : 58;
@@ -479,16 +496,27 @@ void MapWidget::paintEvent(QPaintEvent *event) {
         }
 
         const int row_h = 30;
-        const int col_id = (int)std::lround(table_rect.width() * 0.11);
-        const int col_ssid = (int)std::lround(table_rect.width() * 0.12);
-        const int col_mac = (int)std::lround(table_rect.width() * 0.17);
-        const int col_lat = (int)std::lround(table_rect.width() * 0.14);
-        const int col_lon = (int)std::lround(table_rect.width() * 0.14);
-        const int col_speed = (int)std::lround(table_rect.width() * 0.10);
-        const int col_counter = (int)std::lround(table_rect.width() * 0.10);
-        const int col_distance = table_rect.width() - col_id - col_ssid -
-            col_mac - col_lat - col_lon - col_speed - col_counter;
         const QRect head_rect(table_rect.x() + 8, table_rect.y() + 6, table_rect.width() - 16, row_h);
+        const std::array<double, 8> col_weights = {11, 12, 17, 14, 14, 10, 10, 12};
+        std::array<int, 8> col_widths{};
+        std::array<int, 8> col_x{};
+        int collapsed_width = 0;
+        double expanded_weight = 0.0;
+        for (int ci = 0; ci < 8; ++ci) {
+          if (crossbow_collapsed_columns_[(size_t)ci]) collapsed_width += 28;
+          else expanded_weight += col_weights[(size_t)ci];
+        }
+        int distributed = 0;
+        for (int ci = 0; ci < 8; ++ci) {
+          col_x[(size_t)ci] = head_rect.x() + distributed;
+          col_widths[(size_t)ci] = crossbow_collapsed_columns_[(size_t)ci]
+              ? 28
+              : (int)std::lround((head_rect.width() - collapsed_width) *
+                                 col_weights[(size_t)ci] /
+                                 std::max(1.0, expanded_weight));
+          distributed += col_widths[(size_t)ci];
+        }
+        col_widths[7] += head_rect.width() - distributed;
         const int body_top = head_rect.bottom() + 6;
         const int body_bottom = table_rect.bottom() - 6;
         const int body_h = std::max(row_h, body_bottom - body_top + 1);
@@ -498,27 +526,29 @@ void MapWidget::paintEvent(QPaintEvent *event) {
         head_font.setBold(true);
         p.setPen(QColor("#93c5fd"));
         p.setFont(head_font);
-        p.drawText(QRect(head_rect.x(), head_rect.y(), col_id - 6, row_h),
-                   Qt::AlignLeft | Qt::AlignVCenter, "UAV ID");
-        p.drawText(QRect(head_rect.x() + col_id, head_rect.y(), col_ssid - 6, row_h),
-                   Qt::AlignLeft | Qt::AlignVCenter, "SSID");
-        p.drawText(QRect(head_rect.x() + col_id + col_ssid, head_rect.y(), col_mac - 6, row_h),
-                   Qt::AlignLeft | Qt::AlignVCenter, "TX MAC");
-        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac, head_rect.y(), col_lat - 6, row_h),
-                   Qt::AlignLeft | Qt::AlignVCenter, "LATITUDE");
-        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac + col_lat,
-                         head_rect.y(), col_lon - 6, row_h),
-                   Qt::AlignLeft | Qt::AlignVCenter, "LONGITUDE");
-        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac + col_lat + col_lon,
-                         head_rect.y(), col_speed - 6, row_h),
-                   Qt::AlignLeft | Qt::AlignVCenter, "SPEED (m/s)");
-        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac + col_lat + col_lon + col_speed,
-                         head_rect.y(), col_counter - 6, row_h),
-                   Qt::AlignLeft | Qt::AlignVCenter, "RID CNT");
-        p.drawText(QRect(head_rect.x() + col_id + col_ssid + col_mac + col_lat + col_lon +
-                             col_speed + col_counter,
-                         head_rect.y(), col_distance - 6, row_h),
-                   Qt::AlignLeft | Qt::AlignVCenter, "DIST (m)");
+        const std::array<QString, 8> header_names = {
+            QStringLiteral("UAV ID"), QStringLiteral("SSID"),
+            QStringLiteral("TX MAC"), QStringLiteral("LATITUDE"),
+            QStringLiteral("LONGITUDE"), QStringLiteral("SPEED (m/s)"),
+            QStringLiteral("RID CNT"), QStringLiteral("DIST (m)")};
+        crossbow_column_hits_.clear();
+        for (int ci = 0; ci < 8; ++ci) {
+          const QRect cell(col_x[(size_t)ci], head_rect.y(),
+                           col_widths[(size_t)ci], row_h);
+          const QRect toggle(cell.right() - 19, cell.y() + 4, 18, row_h - 8);
+          crossbow_column_hits_.push_back({toggle, ci});
+          if (!crossbow_collapsed_columns_[(size_t)ci])
+            p.drawText(cell.adjusted(2, 0, -21, 0),
+                       Qt::AlignLeft | Qt::AlignVCenter,
+                       p.fontMetrics().elidedText(header_names[(size_t)ci],
+                                                  Qt::ElideRight,
+                                                  std::max(4, cell.width() - 25)));
+          p.setPen(QColor("#64748b"));
+          p.drawText(toggle, Qt::AlignCenter,
+                     crossbow_collapsed_columns_[(size_t)ci]
+                         ? QStringLiteral("›") : QStringLiteral("‹"));
+          p.setPen(QColor("#93c5fd"));
+        }
 
         p.setFont(old_font);
         crossbow_stage_total_pages_ = std::max(
@@ -571,60 +601,38 @@ void MapWidget::paintEvent(QPaintEvent *event) {
             p.fillRect(QRect(rr.x(), rr.y() + 3, 4, row_h - 6), QColor(251, 191, 36, 230));
           }
 
-          p.setPen(row.special_rid ? QColor(253, 224, 71) : QColor("#e2e8f0"));
-          p.drawText(QRect(rr.x() + 2, rr.y(), col_id - 8, row_h),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     p.fontMetrics().elidedText(row.device_id, Qt::ElideRight,
-                                                col_id - 12));
-
           QString ssid_text = row.essid.trimmed();
           if (ssid_text.isEmpty()) ssid_text = QStringLiteral("-");
-          p.setPen(QColor("#fde68a"));
-          p.drawText(QRect(rr.x() + col_id, rr.y(), col_ssid - 8, row_h),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     p.fontMetrics().elidedText(ssid_text, Qt::ElideRight,
-                                                col_ssid - 12));
-
           QString mac_text = row.mac.trimmed();
           if (mac_text.isEmpty()) mac_text = QStringLiteral("-");
-          p.setPen(QColor("#c4b5fd"));
-          p.drawText(QRect(rr.x() + col_id + col_ssid, rr.y(), col_mac - 8, row_h),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     p.fontMetrics().elidedText(mac_text, Qt::ElideRight,
-                                                col_mac - 12));
-
-          p.setPen(QColor(110, 231, 183));
           const QString lat_text = row.has_geo
               ? QString::number(row.drone_lat, 'f', 7) : QStringLiteral("-");
           const QString lon_text = row.has_geo
               ? QString::number(row.drone_lon, 'f', 7) : QStringLiteral("-");
-          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac, rr.y(), col_lat - 8, row_h),
-                     Qt::AlignLeft | Qt::AlignVCenter, lat_text);
-          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac + col_lat, rr.y(),
-                           col_lon - 8, row_h),
-                     Qt::AlignLeft | Qt::AlignVCenter, lon_text);
-
           const QString speed_text = row.has_speed
               ? QString::number(row.speed_mps, 'f', 2) : QStringLiteral("-");
-          p.setPen(QColor("#fbbf24"));
-          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac + col_lat + col_lon,
-                           rr.y(), col_speed - 8, row_h),
-                     Qt::AlignLeft | Qt::AlignVCenter, speed_text);
-
-          p.setPen(QColor("#93c5fd"));
-          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac + col_lat + col_lon + col_speed,
-                           rr.y(), col_counter - 8, row_h),
-                     Qt::AlignLeft | Qt::AlignVCenter,
-                     QString::number(row.frame_counter));
-
-          p.setPen(QColor("#67e8f9"));
           const QString distance_text = row.has_distance
               ? QString::number(row.distance_m, 'f', 1)
               : QStringLiteral("-");
-          p.drawText(QRect(rr.x() + col_id + col_ssid + col_mac + col_lat + col_lon +
-                               col_speed + col_counter,
-                           rr.y(), col_distance - 8, row_h),
-                     Qt::AlignLeft | Qt::AlignVCenter, distance_text);
+          const std::array<QString, 8> values = {
+              row.device_id, ssid_text, mac_text, lat_text, lon_text,
+              speed_text, QString::number(row.frame_counter), distance_text};
+          const std::array<QColor, 8> colors = {
+              row.special_rid ? QColor(253, 224, 71) : QColor("#e2e8f0"),
+              QColor("#fde68a"), QColor("#c4b5fd"), QColor(110, 231, 183),
+              QColor(110, 231, 183), QColor("#fbbf24"),
+              QColor("#93c5fd"), QColor("#67e8f9")};
+          for (int ci = 0; ci < 8; ++ci) {
+            if (crossbow_collapsed_columns_[(size_t)ci]) continue;
+            const QRect cell(col_x[(size_t)ci], rr.y(),
+                             col_widths[(size_t)ci], row_h);
+            p.setPen(colors[(size_t)ci]);
+            p.drawText(cell.adjusted(2, 0, -6, 0),
+                       Qt::AlignLeft | Qt::AlignVCenter,
+                       p.fontMetrics().elidedText(values[(size_t)ci],
+                                                  Qt::ElideRight,
+                                                  std::max(4, cell.width() - 10)));
+          }
 
           row_y += row_h;
         }
@@ -644,6 +652,9 @@ void MapWidget::paintEvent(QPaintEvent *event) {
           controller_gear_btn_rect_ = QRect(
               card.right() - launch_h - 12, osm_launch_btn_rect_.y(),
               launch_h, launch_h);
+          crossbow_demo_shape_btn_rect_ = QRect(
+              controller_gear_btn_rect_.left() - launch_h - 6,
+              osm_launch_btn_rect_.y(), launch_h, launch_h);
           if (crossbow_distance_spin_) {
             const int editor_w = 132;
             const int editor_x = osm_launch_btn_rect_.left() - editor_w - 10;
@@ -670,7 +681,22 @@ void MapWidget::paintEvent(QPaintEvent *event) {
           }
           p.setPen(QPen(QColor("#64748b"), 1.2));
           p.setBrush(QColor(30, 41, 59, 235));
+          p.drawRoundedRect(crossbow_demo_shape_btn_rect_, 7, 7);
           p.drawRoundedRect(controller_gear_btn_rect_, 7, 7);
+          p.setPen(QPen(QColor("#67e8f9"), 2.0));
+          p.setBrush(QColor(14, 116, 144, 90));
+          const QPointF dc = crossbow_demo_shape_btn_rect_.center();
+          if (crossbow_demo_shape_mode_ == 1) {
+            QPolygonF triangle;
+            triangle << QPointF(dc.x(), dc.y() - 10)
+                     << QPointF(dc.x() - 10, dc.y() + 9)
+                     << QPointF(dc.x() + 10, dc.y() + 9);
+            p.drawPolygon(triangle);
+          } else if (crossbow_demo_shape_mode_ == 2) {
+            p.drawRect(QRectF(dc.x() - 9, dc.y() - 9, 18, 18));
+          } else {
+            p.drawEllipse(dc, 10, 10);
+          }
           p.setPen(QColor("#e2e8f0"));
           QFont gear_font = old_font;
           gear_font.setPixelSize(23);
@@ -690,6 +716,7 @@ void MapWidget::paintEvent(QPaintEvent *event) {
         } else {
           osm_launch_btn_rect_ = QRect();
           controller_gear_btn_rect_ = QRect();
+          crossbow_demo_shape_btn_rect_ = QRect();
           if (crossbow_distance_spin_)
             crossbow_distance_spin_->hide();
           if (crossbow_nfz_composite_check_)

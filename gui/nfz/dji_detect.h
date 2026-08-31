@@ -230,7 +230,7 @@ private:
             double lon = 0.0;
         };
         // About 20 seconds of track history at the RID 102.4 ms update rate.
-        static constexpr int kPosHistMax = 200;
+        static constexpr int kPosHistMax = 30;
         std::deque<PosHistEntry> pos_history;
         std::deque<GeoHistEntry> geo_history;
         double heading_deg = 0.0;

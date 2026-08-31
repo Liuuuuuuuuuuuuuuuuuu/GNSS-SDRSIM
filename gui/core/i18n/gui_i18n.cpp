@@ -27,8 +27,8 @@ QString gui_i18n_text(GuiLanguage language, const char *key) {
               : QString("No place matched your search text.");
   }
   if (std::strcmp(key, "alert.spoof_rinex_required") == 0) {
-    return zh ? QString::fromUtf8("SPOOF/CROSSBOW 模式需要有效的 RINEX 檔案，目前僅可使用 JAM。")
-              : QString("SPOOF/CROSSBOW mode requires a valid RINEX file. JAM only is available right now.");
+    return zh ? QString::fromUtf8("SPOOF / Auto Detect & Countermeasure 模式需要有效的 RINEX 檔案，目前僅可使用 JAM。")
+              : QString("SPOOF / Auto Detect & Countermeasure mode requires a valid RINEX file. JAM only is available right now.");
   }
   if (std::strcmp(key, "alert.net_no_rinex_jam_only") == 0) {
     return zh ? QString::fromUtf8("有網路但沒有有效 RINEX，現在僅可使用 JAM 模式。")
@@ -55,40 +55,40 @@ QString gui_i18n_text(GuiLanguage language, const char *key) {
               : QString("Failed to create input thread.");
   }
   if (std::strcmp(key, "alert.crossbow_unlocked_detection_enabled") == 0) {
-    return zh ? QString::fromUtf8("CROSSBOW 已解鎖：WiFi/BLE 偵測已啟用。")
-              : QString("Crossbow unlocked: WiFi/BLE detection enabled.");
+    return zh ? QString::fromUtf8("Auto Detect & Countermeasure 已解鎖：WiFi/BLE 偵測已啟用。")
+              : QString("Auto Detect & Countermeasure unlocked: WiFi/BLE detection enabled.");
   }
   if (std::strcmp(key, "alert.crossbow_unlocked_switch_mode") == 0) {
-    return zh ? QString::fromUtf8("CROSSBOW 已解鎖，切到 CROSSBOW 模式即可啟動 WiFi/BLE 偵測。")
-              : QString("Crossbow unlocked. Switch to CROSSBOW mode to start WiFi/BLE detection.");
+    return zh ? QString::fromUtf8("Auto Detect & Countermeasure 已解鎖，切換至此模式即可啟動 WiFi/BLE 偵測。")
+              : QString("Auto Detect & Countermeasure unlocked. Switch to this mode to start WiFi/BLE detection.");
   }
   if (std::strcmp(key, "alert.crossbow_fixed_location") == 0) {
-    return zh ? QString::fromUtf8("CROSSBOW 使用 ESP32 測試場景中心位置。")
-              : QString("Crossbow uses the ESP32 test-scene center.");
+    return zh ? QString::fromUtf8("Auto Detect & Countermeasure 使用 ESP32 測試場景中心位置。")
+              : QString("Auto Detect & Countermeasure uses the ESP32 test-scene center.");
   }
   if (std::strcmp(key, "alert.jam_map_location_disabled") == 0) {
     return zh ? QString::fromUtf8("JAM 模式不使用地圖定位。")
               : QString("JAM mode map location is disabled.");
   }
   if (std::strcmp(key, "alert.spoof_crossbow_need_location") == 0) {
-    return zh ? QString::fromUtf8("SPOOF/CROSSBOW 模式在 START 前需要先設定定位。")
-              : QString("SPOOF/CROSSBOW mode requires a location before START.");
+    return zh ? QString::fromUtf8("SPOOF / Auto Detect & Countermeasure 模式在 START 前需要先設定定位。")
+              : QString("SPOOF / Auto Detect & Countermeasure mode requires a location before START.");
   }
   if (std::strcmp(key, "alert.choose_interfere_mode") == 0) {
-    return zh ? QString::fromUtf8("請先選擇 INTERFERE 模式：SPOOF / CROSSBOW / JAM。")
-              : QString("Please choose INTERFERE mode first: SPOOF / CROSSBOW / JAM.");
+    return zh ? QString::fromUtf8("請先選擇 INTERFERE 模式：SPOOF / Auto Detect & Countermeasure / JAM。")
+              : QString("Please choose INTERFERE mode first: SPOOF / Auto Detect & Countermeasure / JAM.");
   }
   if (std::strcmp(key, "alert.crossbow_launch_canceled_mode_changed") == 0) {
-    return zh ? QString::fromUtf8("CROSSBOW 發射已取消：模式已變更。")
-              : QString("Crossbow launch canceled: mode changed.");
+    return zh ? QString::fromUtf8("Auto Detect & Countermeasure 發射已取消：模式已變更。")
+              : QString("Auto Detect & Countermeasure launch canceled: mode changed.");
   }
   if (std::strcmp(key, "alert.crossbow_need_resolved_location") == 0) {
-    return zh ? QString::fromUtf8("CROSSBOW 模式在 START 前需要先取得定位。")
-              : QString("CROSSBOW mode requires a resolved device location before START.");
+    return zh ? QString::fromUtf8("Auto Detect & Countermeasure 模式在 START 前需要先取得定位。")
+              : QString("Auto Detect & Countermeasure mode requires a resolved device location before START.");
   }
   if (std::strcmp(key, "alert.crossbow_armed_press_launch") == 0) {
-    return zh ? QString::fromUtf8("CROSSBOW 已待命，請按 LAUNCH 發射。")
-              : QString("Crossbow armed. Press LAUNCH to transmit.");
+    return zh ? QString::fromUtf8("Auto Detect & Countermeasure 已待命，請按 LAUNCH 發射。")
+              : QString("Auto Detect & Countermeasure armed. Press LAUNCH to transmit.");
   }
   if (std::strcmp(key, "alert.general_need_valid_rinex") == 0) {
     return zh ? QString::fromUtf8("一般模式需要有效 RINEX，但目前找不到可用檔案。")
@@ -239,7 +239,7 @@ QString gui_i18n_text(GuiLanguage language, const char *key) {
     return zh ? QString::fromUtf8("欺騙") : QString("SPOOF");
   }
   if (std::strcmp(key, "label.crossbow") == 0) {
-    return zh ? QString::fromUtf8("定位彈弓") : QString("CROSSBOW");
+    return QString("Auto Detect & Countermeasure");
   }
   if (std::strcmp(key, "label.jam") == 0) {
     return zh ? QString::fromUtf8("干擾") : QString("JAM");
@@ -422,10 +422,10 @@ QString gui_i18n_text(GuiLanguage language, const char *key) {
     return zh ? QString::fromUtf8("預覽系統") : QString("Preview System");
   }
   if (std::strcmp(key, "style.unlock_crossbow") == 0) {
-    return zh ? QString::fromUtf8("解鎖 CROSSBOW...") : QString("Unlock CROSSBOW...");
+    return zh ? QString::fromUtf8("解鎖 Auto Detect & Countermeasure...") : QString("Unlock Auto Detect & Countermeasure...");
   }
   if (std::strcmp(key, "style.unlock_crossbow_done") == 0) {
-    return zh ? QString::fromUtf8("CROSSBOW 已解鎖") : QString("CROSSBOW Unlocked");
+    return zh ? QString::fromUtf8("Auto Detect & Countermeasure 已解鎖") : QString("Auto Detect & Countermeasure Unlocked");
   }
   if (std::strcmp(key, "style.accent") == 0) {
     return zh ? QString::fromUtf8("主色 (滑桿/高亮)")
@@ -785,7 +785,7 @@ QString gui_i18n_text(GuiLanguage language, const char *key) {
 
   if (std::strcmp(key, "tutorial.callout.step6.sig_interfere") == 0) {
     return zh ? QString::fromUtf8("攻擊模式\n選擇欺騙、定位彈弓或干擾模式")
-              : QString("Attack Mode\nSelect spoofing, crossbow, or jamming mode.");
+              : QString("Attack Mode\nSelect spoofing, Auto Detect & Countermeasure, or jamming mode.");
   }
   if (std::strcmp(key, "tutorial.callout.step6.sig_system") == 0) {
     return zh ? QString::fromUtf8("系統選擇\n選擇啟用的衛星系統")

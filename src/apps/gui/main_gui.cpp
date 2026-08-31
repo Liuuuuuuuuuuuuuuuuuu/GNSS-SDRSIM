@@ -78,6 +78,7 @@
 #include <QPen>
 #include <QProcess>
 #include <QPushButton>
+#include <QRandomGenerator>
 #include <QRect>
 #include <QScreen>
 #include <QSignalBlocker>
@@ -85,6 +86,8 @@
 #include <QShortcut>
 #include <QSlider>
 #include <QSpinBox>
+#include <QSet>
+#include <QHash>
 #include <QTabWidget>
 #include <QThread>
 #include <QTimer>
@@ -620,14 +623,15 @@ public:
     tile_net_ = new QNetworkAccessManager(this);
     tile_redraw_timer_ = new QTimer(this);
     tile_redraw_timer_->setSingleShot(true);
-    tile_redraw_timer_->setInterval(33);
+    tile_redraw_timer_->setInterval(100);
     connect(tile_redraw_timer_, &QTimer::timeout, this, [this]() {
       if (!osm_panel_rect_.isEmpty())
         update(osm_panel_rect_);
     });
     live_map_refresh_timer_ = new QTimer(this);
     live_map_refresh_timer_->setSingleShot(false);
-    live_map_refresh_timer_->setInterval(16);
+    live_map_refresh_timer_->setTimerType(Qt::PreciseTimer);
+    live_map_refresh_timer_->setInterval(100);
     connect(live_map_refresh_timer_, &QTimer::timeout, this, [this]() {
       update(osm_panel_rect_);
       update(right_bottom_region());
@@ -684,6 +688,25 @@ public:
             [this](bool checked) {
               crossbow_nfz_composite_enabled_.store(checked);
             });
+    crossbow_sort_combo_ = new QComboBox(this);
+    crossbow_sort_combo_->addItems({
+        QStringLiteral("DIST"), QStringLiteral("UAV ID"), QStringLiteral("SSID"),
+        QStringLiteral("TX MAC"), QStringLiteral("LATITUDE"),
+        QStringLiteral("LONGITUDE"), QStringLiteral("SPEED"),
+        QStringLiteral("RID CNT")});
+    crossbow_sort_combo_->setCurrentIndex(0);
+    crossbow_sort_combo_->setStyleSheet(
+        "QComboBox{background:#0f1e32;color:#cbd5e1;border:1px solid #475569;"
+        "border-radius:5px;padding:2px 8px;font-weight:600;}"
+        "QComboBox QAbstractItemView{background:#0f1e32;color:#e2e8f0;"
+        "selection-background-color:#164e63;}");
+    crossbow_sort_combo_->hide();
+    connect(crossbow_sort_combo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+              crossbow_stage_sort_mode_ = std::clamp(index, 0, 7);
+              crossbow_stage_page_ = 0;
+              update(right_bottom_region());
+            });
     // --- 新增：初始化 DJI NFZ 管理器 ---
     dji_nfz_mgr_ = new DjiNfzManager(this, [this]() {
       this->osm_bg_needs_redraw_ = true;
@@ -705,7 +728,7 @@ public:
         g_ctrl.crossbow_dji_confidence = st.confidence;
       }
       // Coalesce high-rate multi-UAV packets into one display refresh. Data is
-      // still ingested immediately; only painting is capped at smooth 60 FPS.
+      // still ingested immediately; this demo profile paints at 10 Hz.
       if (controller_transmission_active_) {
         if (live_map_refresh_timer_ && !live_map_refresh_timer_->isActive())
           live_map_refresh_timer_->start();
@@ -1427,12 +1450,14 @@ private:
   // 輔助函式：通知 DJI NFZ 模組地圖視角改變了
   bool is_jam_map_locked() const {
     std::lock_guard<std::mutex> lk(g_ctrl_mtx);
-    return g_ctrl.running_ui && g_ctrl.interference_selection == 2;
+    return g_ctrl.running_ui && g_ctrl.interference_selection == 2 &&
+           !crossbow_launch_location_pending_;
   }
 
   bool is_map_center_locked() const {
     std::lock_guard<std::mutex> lk(g_ctrl_mtx);
-    return g_ctrl.running_ui && g_ctrl.interference_selection == 2;
+    return g_ctrl.running_ui && g_ctrl.interference_selection == 2 &&
+           !crossbow_launch_location_pending_;
   }
 
   void notify_nfz_viewport_changed() {
@@ -1509,6 +1534,7 @@ private:
   QRect osm_stop_btn_rect_;
   QRect osm_launch_btn_rect_;
   QRect controller_gear_btn_rect_;
+  QRect crossbow_demo_shape_btn_rect_;
   qint64 controller_keepalive_last_ms_ = 0;
   struct CrossbowStageRowHit {
     QRect btn_rect;
@@ -1527,10 +1553,14 @@ private:
   QRect crossbow_tab_bridge_rect_;
   QRect crossbow_bridge_mode_checkbox_rect_;
   QRect crossbow_sort_btn_rect_;
+  struct CrossbowColumnHit { QRect rect; int column = 0; };
+  std::vector<CrossbowColumnHit> crossbow_column_hits_;
+  std::array<bool, 8> crossbow_collapsed_columns_ = {
+      false, false, false, false, false, false, false, false};
   QRect crossbow_page_prev_btn_rect_;
   QRect crossbow_page_next_btn_rect_;
   int crossbow_view_mode_ = 0; /* 0=original, 1=whitelist, 2=blacklist, 3=bridge */
-  int crossbow_stage_sort_mode_ = 0; /* 0=distance, 1=threat, 2=latest */
+  int crossbow_stage_sort_mode_ = 0; /* distance, UAV, SSID, MAC, lat, lon, speed, RID */
   int crossbow_stage_page_ = 0;
   int crossbow_stage_total_pages_ = 1;
   QRect osm_runtime_rect_;
@@ -1625,6 +1655,7 @@ private:
   UsrpRidController *usrp_rid_controller_ = nullptr;
   QDoubleSpinBox *crossbow_distance_spin_ = nullptr;
   QCheckBox *crossbow_nfz_composite_check_ = nullptr;
+  QComboBox *crossbow_sort_combo_ = nullptr;
   std::atomic<double> crossbow_projection_distance_km_{20.0};
   std::atomic<bool> crossbow_nfz_composite_enabled_{false};
   QUdpSocket *controller_center_udp_ = nullptr;
@@ -1633,10 +1664,19 @@ private:
   bool controller_center_valid_ = false;
   int controller_uav_count_ = 0;
   bool controller_transmission_active_ = false;
+  bool crossbow_launch_location_pending_ = false;
+  int crossbow_demo_shape_mode_ = 0; /* 0=circle/off, 1=triangle/evict, 2=square/respawn */
+  QHash<QString, qint64> crossbow_demo_deadline_ms_;
+  QHash<QString, qint64> crossbow_demo_respawn_ms_;
+  QSet<QString> crossbow_demo_permanent_hidden_;
+  QSet<QString> crossbow_demo_temporary_hidden_;
   bool crossbow_osm_sector_visible_ = true;
   QRect osm_sector_btn_rect_;
 
   bool target_within_controller_count(const QString &device_id) const {
+    if (crossbow_demo_permanent_hidden_.contains(device_id) ||
+        crossbow_demo_temporary_hidden_.contains(device_id))
+      return false;
     if (controller_uav_count_ <= 0)
       return true;
     int start = device_id.size();
@@ -1647,6 +1687,13 @@ private:
     bool ok = false;
     const int number = device_id.mid(start).toInt(&ok);
     return !ok || (number >= 1 && number <= controller_uav_count_);
+  }
+
+  void clear_crossbow_demo_session() {
+    crossbow_demo_deadline_ms_.clear();
+    crossbow_demo_respawn_ms_.clear();
+    crossbow_demo_permanent_hidden_.clear();
+    crossbow_demo_temporary_hidden_.clear();
   }
 
   bool target_inside_controller_boundary(double lat_deg, double lon_deg) const {

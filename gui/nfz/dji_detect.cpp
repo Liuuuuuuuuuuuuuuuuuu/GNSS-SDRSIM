@@ -435,6 +435,16 @@ void DjiDetectManager::clear_target_trajectories() {
 void DjiDetectManager::clear_targets() {
     std::lock_guard<std::mutex> lk(mtx_);
     targets_.clear();
+    // A session boundary must also discard datagrams already queued by the
+    // kernel, otherwise they can recreate the just-cleared UAVs on the next
+    // event-loop turn.
+    if (udp_) {
+        while (udp_->hasPendingDatagrams()) {
+            QByteArray discarded;
+            discarded.resize((int)udp_->pendingDatagramSize());
+            udp_->readDatagram(discarded.data(), discarded.size());
+        }
+    }
     apply_status(false, 0.0, QStringLiteral("cleared"), QString(), QString(),
                  0, QString());
 }
@@ -643,7 +653,9 @@ void DjiDetectManager::on_ready_read() {
                     entry.drone_lon = drone_lon;
                 } else {
                 const bool realtime = rid_realtime_enabled();
-                const int geo_hist_max = realtime ? 100 : 120;
+                // Both OSM and radar trajectories are composed from at most
+                // the latest thirty real packet positions.
+                const int geo_hist_max = 30;
                 const qint64 geo_window_ms = realtime ? 12000 : 20000;
                 // Ground speed is based on two consecutive decoded RID GPS
                 // fixes for this UAV. Capture-only tshark corroboration never
